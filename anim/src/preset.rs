@@ -1,0 +1,26 @@
+//! 용도별 길이 + 곡선. 시스템 전체 애니메이션 속도를 여기서 한 번에 조절한다.
+
+use std::time::Duration;
+
+use crate::Curve;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Preset {
+    pub duration: Duration,
+    pub curve: Curve,
+}
+
+const fn ms(n: u64) -> Duration {
+    Duration::from_millis(n)
+}
+
+/// 호버, 버튼 눌림 같은 작은 반응
+pub const MICRO: Preset = Preset { duration: ms(120), curve: Curve::Standard };
+/// 창, 팝업, 메뉴가 나타남
+pub const OPEN: Preset = Preset { duration: ms(220), curve: Curve::Enter };
+/// 창, 팝업, 메뉴가 사라짐 (여는 것보다 짧게)
+pub const CLOSE: Preset = Preset { duration: ms(160), curve: Curve::Exit };
+/// 창 이동, 크기 변경, 타일 재배치
+pub const MOVE: Preset = Preset { duration: ms(260), curve: Curve::Standard };
+/// 워크스페이스 전환, 런처(Cmd+Space) 등장
+pub const EMPHASIZED: Preset = Preset { duration: ms(380), curve: Curve::Emphasized };

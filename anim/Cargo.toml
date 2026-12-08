@@ -1,0 +1,7 @@
+[package]
+name = "seon-anim"
+version = "0.1.0"
+edition = "2021"
+
+# 의존성 없음: 컴포지터, 바, 독, 런처 어디서든 같은 곡선을 쓰기 위한 공용 크레이트
+[dependencies]

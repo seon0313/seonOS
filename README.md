@@ -11,6 +11,7 @@
 ```
 seonOS/
 ├── Cargo.toml              워크스페이스
+├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
 └── compositor/src/
     ├── main.rs             진입점, 이벤트 루프
     ├── state.rs            전역 상태 Seon, 프로그램 실행(spawn)
@@ -27,6 +28,30 @@ seonOS/
         ├── mod.rs
         └── move_grab.rs    창 드래그 이동
 ```
+
+## 애니메이션 (`anim/`)
+
+모든 UI가 같은 곡선과 속도를 쓰도록 하나로 모아둔 크레이트. 튕김/오버슈트 없음.
+
+| 프리셋 | 길이 | 곡선 | 용도 |
+|--------|------|------|------|
+| `MICRO` | 120ms | Standard | 호버, 버튼 |
+| `OPEN` | 220ms | Enter | 창/메뉴 열림 |
+| `CLOSE` | 160ms | Exit | 창/메뉴 닫힘 |
+| `MOVE` | 260ms | Standard | 창 이동·크기, 타일 재배치 |
+| `EMPHASIZED` | 380ms | Emphasized | 워크스페이스 전환, 런처 등장 |
+
+```rust
+use seon_anim::{preset, Animation, Spring};
+
+let a = Animation::new(0.0, 1.0, preset::OPEN);   // 시간 고정 트윈
+let opacity = a.value(Instant::now());
+
+let mut s = Spring::new(0.0, 300.0);              // 드래그·스크롤처럼 목표가 계속 바뀔 때
+s.retarget(500.0, Instant::now());                // 속도 유지하며 이어짐
+```
+
+전체 속도 조절은 `anim/src/preset.rs` 한 곳에서.
 
 ## 실행
 
