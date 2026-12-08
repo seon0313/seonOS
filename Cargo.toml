@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["compositor"]
+# 나중에 추가할 크레이트 (각각 독립된 Wayland 클라이언트):
+#   "launcher"  - Cmd+Space 스타일 검색창
+#   "panel"     - 상단 상태바
+#   "dock"      - 하단 독

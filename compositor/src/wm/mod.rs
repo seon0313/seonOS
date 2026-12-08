@@ -1,0 +1,113 @@
+//! 윈도우 관리 정책: 새 창 배치, 포커스, 닫기, 좌표 → 표면 찾기.
+//! 타일링/스냅/워크스페이스 등은 여기에 추가.
+
+mod move_grab;
+pub use move_grab::MoveSurfaceGrab;
+
+use smithay::{
+    desktop::{layer_map_for_output, Window, WindowSurfaceType},
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    utils::{Logical, Point, Serial, SERIAL_COUNTER},
+    wayland::shell::wlr_layer::Layer,
+};
+
+use crate::Seon;
+
+impl Seon {
+    /// 새 창이 열렸을 때 위치 결정 (지금은 계단식 배치)
+    pub fn place_new_window(&mut self, window: Window) {
+        let output = self.space.outputs().next().unwrap();
+        // 바/독이 차지한 영역(exclusive zone)을 피해서 배치
+        let area = layer_map_for_output(output).non_exclusive_zone();
+        let offset = (self.space.elements().count() as i32 % 10) * 32;
+        let loc = area.loc + Point::from((offset, offset));
+
+        // 포커스는 첫 커밋 때 준다 (handlers/xdg_shell.rs: xdg_commit)
+        self.space.map_element(window, loc, false);
+    }
+
+    /// 창을 맨 앞으로 올리고 키보드 포커스 부여
+    pub fn focus_window(&mut self, window: &Window, serial: Serial) {
+        self.space.raise_element(window, true);
+        let surface = window.toplevel().unwrap().wl_surface().clone();
+        self.seat.get_keyboard().unwrap().set_focus(self, Some(surface), serial);
+        for w in self.space.elements() {
+            w.toplevel().unwrap().send_pending_configure();
+        }
+    }
+
+    /// 좌표 아래의 창 / 레이어(바, 독 등)에 포커스
+    pub fn focus_at(&mut self, pos: Point<f64, Logical>, serial: Serial) {
+        let keyboard = self.seat.get_keyboard().unwrap();
+
+        if let Some(surface) = self.focusable_layer_at(pos) {
+            keyboard.set_focus(self, Some(surface), serial);
+            return;
+        }
+
+        match self.space.element_under(pos).map(|(w, _)| w.clone()) {
+            Some(window) => self.focus_window(&window, serial),
+            None => {
+                for w in self.space.elements() {
+                    w.set_activated(false);
+                    w.toplevel().unwrap().send_pending_configure();
+                }
+                keyboard.set_focus(self, None, serial);
+            }
+        }
+    }
+
+    /// 좌표 아래에 키보드 입력을 받는 Overlay/Top 레이어(런처, 바 등)가 있으면 반환
+    fn focusable_layer_at(&self, pos: Point<f64, Logical>) -> Option<WlSurface> {
+        let map = layer_map_for_output(self.space.outputs().next()?);
+        [Layer::Overlay, Layer::Top].into_iter().find_map(|layer| {
+            map.layer_under(layer, pos)
+                .filter(|l| l.can_receive_keyboard_focus())
+                .map(|l| l.wl_surface().clone())
+        })
+    }
+
+    /// 맨 위 창에 포커스 (창이나 런처가 닫혔을 때)
+    pub fn focus_top_window(&mut self) {
+        if let Some(window) = self.space.elements().last().cloned() {
+            self.focus_window(&window, SERIAL_COUNTER.next_serial());
+        }
+    }
+
+    pub fn close_focused(&mut self) {
+        let focused = self.seat.get_keyboard().unwrap().current_focus();
+        if let Some(window) = focused.and_then(|s| self.window_for_surface(&s)) {
+            window.toplevel().unwrap().send_close();
+        }
+    }
+
+    pub fn window_for_surface(&self, surface: &WlSurface) -> Option<Window> {
+        self.space.elements().find(|w| w.toplevel().unwrap().wl_surface() == surface).cloned()
+    }
+
+    /// 좌표 아래 표면 찾기. 순서: Overlay/Top 레이어 → 창 → Bottom/Background 레이어
+    pub fn surface_under(&self, pos: Point<f64, Logical>) -> Option<(WlSurface, Point<f64, Logical>)> {
+        let output = self.space.outputs().next()?;
+        let output_loc = self.space.output_geometry(output)?.loc;
+        let map = layer_map_for_output(output);
+
+        let layer_hit = |layer| {
+            let local = pos - output_loc.to_f64();
+            let l = map.layer_under(layer, local)?;
+            let geo = map.layer_geometry(l)?;
+            l.surface_under(local - geo.loc.to_f64(), WindowSurfaceType::ALL)
+                .map(|(s, p)| (s, (p + geo.loc + output_loc).to_f64()))
+        };
+        let window_hit = || {
+            let (w, loc) = self.space.element_under(pos)?;
+            w.surface_under(pos - loc.to_f64(), WindowSurfaceType::ALL)
+                .map(|(s, p)| (s, (p + loc).to_f64()))
+        };
+
+        layer_hit(Layer::Overlay)
+            .or_else(|| layer_hit(Layer::Top))
+            .or_else(window_hit)
+            .or_else(|| layer_hit(Layer::Bottom))
+            .or_else(|| layer_hit(Layer::Background))
+    }
+}

@@ -1,0 +1,41 @@
+//! seonOS 컴포지터 진입점.
+//!
+//! 모듈 구성:
+//!   state     - 컴포지터 전역 상태 (Seon)
+//!   backend   - 화면 출력/입력 장치 (지금은 winit = 기존 데스크탑 위 창으로 실행)
+//!   handlers  - Wayland 프로토콜 처리 (xdg-shell, layer-shell 등)
+//!   input     - 입력 이벤트 → 단축키 or 클라이언트 전달
+//!   keybinds  - 단축키 테이블
+//!   wm        - 윈도우 관리 정책 (배치, 포커스, 이동)
+
+mod backend;
+mod handlers;
+mod input;
+mod keybinds;
+mod state;
+mod wm;
+
+use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
+pub use state::Seon;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    tracing_subscriber::fmt()
+        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .init();
+
+    let mut event_loop: EventLoop<Seon> = EventLoop::try_new()?;
+    let display: Display<Seon> = Display::new()?;
+    let mut state = Seon::new(&mut event_loop, display);
+
+    backend::winit::init(&mut event_loop, &mut state)?;
+
+    // 시작 시 실행할 프로그램: `seon-compositor -c foot`
+    let mut args = std::env::args().skip(1);
+    if let (Some("-c" | "--command"), Some(cmd)) = (args.next().as_deref(), args.next()) {
+        state.spawn(&cmd);
+    }
+
+    tracing::info!("WAYLAND_DISPLAY={:?}", state.socket_name);
+    event_loop.run(None, &mut state, |_| {})?;
+    Ok(())
+}

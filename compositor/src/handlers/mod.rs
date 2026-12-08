@@ -1,0 +1,60 @@
+//! Wayland 프로토콜 핸들러. 프로토콜 하나 = 파일 하나.
+//!
+//!   compositor  - wl_compositor, wl_shm (표면/버퍼 기본)
+//!   xdg_shell   - 일반 앱 창
+//!   layer_shell - 바/독/런처/배경화면 같은 "셸 UI" 표면
+//!   (이 파일)   - seat(입력), data_device(클립보드), output
+
+mod compositor;
+mod layer_shell;
+mod xdg_shell;
+
+use smithay::{
+    delegate_data_device, delegate_output, delegate_seat,
+    input::{pointer::CursorImageStatus, Seat, SeatHandler, SeatState},
+    reexports::wayland_server::{protocol::wl_surface::WlSurface, Resource},
+    wayland::{
+        output::OutputHandler,
+        selection::{
+            data_device::{set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler},
+            SelectionHandler,
+        },
+    },
+};
+
+use crate::Seon;
+
+impl SeatHandler for Seon {
+    type KeyboardFocus = WlSurface;
+    type PointerFocus = WlSurface;
+    type TouchFocus = WlSurface;
+
+    fn seat_state(&mut self) -> &mut SeatState<Self> {
+        &mut self.seat_state
+    }
+
+    fn cursor_image(&mut self, _: &Seat<Self>, _: CursorImageStatus) {}
+
+    fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
+        let client = focused.and_then(|s| self.display_handle.get_client(s.id()).ok());
+        set_data_device_focus(&self.display_handle, seat, client);
+    }
+}
+
+impl SelectionHandler for Seon {
+    type SelectionUserData = ();
+}
+
+impl DataDeviceHandler for Seon {
+    fn data_device_state(&self) -> &DataDeviceState {
+        &self.data_device_state
+    }
+}
+
+impl ClientDndGrabHandler for Seon {}
+impl ServerDndGrabHandler for Seon {}
+impl OutputHandler for Seon {}
+
+delegate_seat!(Seon);
+delegate_data_device!(Seon);
+delegate_output!(Seon);

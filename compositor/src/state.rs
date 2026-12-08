@@ -1,0 +1,121 @@
+use std::{ffi::OsString, sync::Arc};
+
+use smithay::{
+    desktop::{PopupManager, Space, Window},
+    input::{Seat, SeatState},
+    reexports::{
+        calloop::{generic::Generic, EventLoop, Interest, LoopSignal, Mode, PostAction},
+        wayland_server::{
+            backend::{ClientData, ClientId, DisconnectReason},
+            Display, DisplayHandle,
+        },
+    },
+    wayland::{
+        compositor::{CompositorClientState, CompositorState},
+        output::OutputManagerState,
+        selection::data_device::DataDeviceState,
+        shell::{wlr_layer::WlrLayerShellState, xdg::XdgShellState},
+        shm::ShmState,
+        socket::ListeningSocketSource,
+    },
+};
+
+/// 컴포지터 전역 상태. 모든 모듈이 `impl Seon { ... }` 으로 기능을 덧붙인다.
+pub struct Seon {
+    pub start_time: std::time::Instant,
+    pub socket_name: OsString,
+    pub display_handle: DisplayHandle,
+    pub loop_signal: LoopSignal,
+
+    /// 창(Window)과 모니터(Output)가 놓이는 2D 평면
+    pub space: Space<Window>,
+    pub popups: PopupManager,
+    pub seat: Seat<Self>,
+
+    // Smithay 프로토콜 상태
+    pub compositor_state: CompositorState,
+    pub xdg_shell_state: XdgShellState,
+    pub layer_shell_state: WlrLayerShellState,
+    pub shm_state: ShmState,
+    pub output_manager_state: OutputManagerState,
+    pub seat_state: SeatState<Self>,
+    pub data_device_state: DataDeviceState,
+}
+
+impl Seon {
+    pub fn new(event_loop: &mut EventLoop<Self>, display: Display<Self>) -> Self {
+        let dh = display.handle();
+
+        let mut seat_state = SeatState::new();
+        let mut seat = seat_state.new_wl_seat(&dh, "seat0");
+        seat.add_keyboard(Default::default(), 200, 25).unwrap();
+        seat.add_pointer();
+
+        let socket_name = init_wayland_socket(display, event_loop);
+
+        Self {
+            start_time: std::time::Instant::now(),
+            socket_name,
+            loop_signal: event_loop.get_signal(),
+            space: Space::default(),
+            popups: PopupManager::default(),
+            seat,
+
+            compositor_state: CompositorState::new::<Self>(&dh),
+            xdg_shell_state: XdgShellState::new::<Self>(&dh),
+            layer_shell_state: WlrLayerShellState::new::<Self>(&dh),
+            shm_state: ShmState::new::<Self>(&dh, vec![]),
+            output_manager_state: OutputManagerState::new_with_xdg_output::<Self>(&dh),
+            seat_state,
+            data_device_state: DataDeviceState::new::<Self>(&dh),
+            display_handle: dh,
+        }
+    }
+
+    /// 이 컴포지터 안에서 프로그램 실행
+    pub fn spawn(&self, cmd: &str) {
+        let mut parts = cmd.split_whitespace();
+        let Some(bin) = parts.next() else { return };
+        match std::process::Command::new(bin).args(parts).env("WAYLAND_DISPLAY", &self.socket_name).spawn() {
+            // 종료된 자식 프로세스 회수 (좀비 방지)
+            Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+            Err(e) => tracing::warn!("failed to spawn {cmd}: {e}"),
+        }
+    }
+}
+
+/// Wayland 소켓을 열고 클라이언트 접속/메시지를 이벤트 루프에 연결
+fn init_wayland_socket(display: Display<Seon>, event_loop: &mut EventLoop<Seon>) -> OsString {
+    let socket = ListeningSocketSource::new_auto().unwrap();
+    let socket_name = socket.socket_name().to_os_string();
+    let handle = event_loop.handle();
+
+    handle
+        .insert_source(socket, |stream, _, state| {
+            state
+                .display_handle
+                .insert_client(stream, Arc::new(ClientState::default()))
+                .unwrap();
+        })
+        .unwrap();
+
+    handle
+        .insert_source(Generic::new(display, Interest::READ, Mode::Level), |_, display, state| {
+            // Safety: display 를 drop 하지 않음
+            unsafe { display.get_mut().dispatch_clients(state).unwrap() };
+            Ok(PostAction::Continue)
+        })
+        .unwrap();
+
+    socket_name
+}
+
+#[derive(Default)]
+pub struct ClientState {
+    pub compositor_state: CompositorClientState,
+}
+
+impl ClientData for ClientState {
+    fn initialized(&self, _: ClientId) {}
+    fn disconnected(&self, _: ClientId, _: DisconnectReason) {}
+}
