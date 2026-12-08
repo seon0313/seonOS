@@ -2387,6 +2387,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mio"
+version = "1.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20521a903f02b0a573cd6840e9d0a5a0cc043d361fe924092cd70f8556cc9c4a"
+dependencies = [
+ "libc",
+ "wasi",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3664,9 +3675,11 @@ version = "0.1.0"
 name = "seon-compositor"
 version = "0.1.0"
 dependencies = [
+ "seon-ipc",
  "smithay",
  "tracing",
  "tracing-subscriber",
+ "wayland-protocols-plasma",
 ]
 
 [[package]]
@@ -3679,12 +3692,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "seon-ipc"
+version = "0.1.0"
+
+[[package]]
 name = "seon-panel"
 version = "0.1.0"
 dependencies = [
  "chrono",
  "iced",
  "iced_layershell",
+ "seon-ipc",
+ "tokio",
+ "zbus",
 ]
 
 [[package]]
@@ -3971,6 +3991,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "socket2"
+version = "0.6.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "softbuffer"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4237,7 +4267,12 @@ version = "1.54.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3"
 dependencies = [
+ "bytes",
+ "libc",
+ "mio",
  "pin-project-lite",
+ "socket2",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4698,6 +4733,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-scanner",
+ "wayland-server",
 ]
 
 [[package]]

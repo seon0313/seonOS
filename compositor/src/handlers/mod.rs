@@ -3,8 +3,10 @@
 //!   compositor  - wl_compositor, wl_shm (표면/버퍼 기본)
 //!   xdg_shell   - 일반 앱 창
 //!   layer_shell - 바/독/런처/배경화면 같은 "셸 UI" 표면
+//!   appmenu     - 앱 메뉴(파일, 편집...)의 D-Bus 주소
 //!   (이 파일)   - seat(입력), data_device(클립보드), output, viewporter(HiDPI 스케일)
 
+pub mod appmenu;
 mod compositor;
 mod layer_shell;
 mod xdg_shell;
@@ -38,6 +40,7 @@ impl SeatHandler for Seon {
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&WlSurface>) {
         let client = focused.and_then(|s| self.display_handle.get_client(s.id()).ok());
         set_data_device_focus(&self.display_handle, seat, client);
+        self.broadcast_focus(focused);
     }
 }
 

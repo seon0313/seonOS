@@ -5,12 +5,14 @@
 //!   backend   - 화면 출력/입력 장치 (지금은 winit = 기존 데스크탑 위 창으로 실행)
 //!   handlers  - Wayland 프로토콜 처리 (xdg-shell, layer-shell 등)
 //!   input     - 입력 이벤트 → 단축키 or 클라이언트 전달
+//!   ipc       - 패널 등 셸 UI 에 포커스 변경 알림 (유닉스 소켓)
 //!   keybinds  - 단축키 테이블
 //!   wm        - 윈도우 관리 정책 (배치, 포커스, 이동)
 
 mod backend;
 mod handlers;
 mod input;
+mod ipc;
 mod keybinds;
 mod state;
 mod wm;

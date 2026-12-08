@@ -1,0 +1,7 @@
+[package]
+name = "seon-ipc"
+version = "0.1.0"
+edition = "2021"
+
+# 컴포지터 → 셸 UI(패널 등) 이벤트 형식. 의존성 없음
+[dependencies]

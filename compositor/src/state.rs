@@ -32,6 +32,8 @@ pub struct Seon {
     pub space: Space<Window>,
     pub popups: PopupManager,
     pub seat: Seat<Self>,
+    /// 패널 등에 포커스 변경 알림
+    pub ipc: crate::ipc::Ipc,
 
     // Smithay 프로토콜 상태
     pub compositor_state: CompositorState,
@@ -54,6 +56,8 @@ impl Seon {
         seat.add_pointer();
 
         let socket_name = init_wayland_socket(display, event_loop);
+        crate::ipc::init(event_loop, &socket_name.to_string_lossy());
+        crate::handlers::appmenu::init(&dh);
 
         Self {
             start_time: std::time::Instant::now(),
@@ -62,6 +66,7 @@ impl Seon {
             space: Space::default(),
             popups: PopupManager::default(),
             seat,
+            ipc: Default::default(),
 
             compositor_state: CompositorState::new::<Self>(&dh),
             xdg_shell_state: XdgShellState::new::<Self>(&dh),

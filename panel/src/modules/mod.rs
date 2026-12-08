@@ -1,24 +1,30 @@
 //! 패널 모듈. 새 모듈 추가 = 파일 하나 만들고 아래 목록에 한 줄 추가.
 
+mod app_menu;
+mod app_name;
 mod battery;
 mod clock;
-mod menu;
+mod logo;
 mod wifi;
 
-use iced::Element;
+use iced::{Element, Task};
 
 use crate::Message;
 
 pub trait Module {
-    /// 1초마다 호출. 상태 갱신이 필요한 모듈만 구현
+    /// 1초마다 호출. 상태 표시 모듈(시계, 배터리 ...)용
     fn tick(&mut self) {}
-    /// None 이면 표시 안 함 (예: 배터리 없는 데스크탑)
+    /// 모든 메시지(Focus, ...)가 모든 모듈에 전달된다. 필요한 것만 처리
+    fn update(&mut self, _msg: &Message) -> Task<Message> {
+        Task::none()
+    }
+    /// None 이면 표시 안 함
     fn view(&self) -> Option<Element<'_, Message>>;
 }
 
 /// 왼쪽, 왼→오 순서
 pub fn left() -> Vec<Box<dyn Module>> {
-    vec![Box::new(menu::Menu)]
+    vec![Box::new(logo::Logo), Box::new(app_name::AppName::default()), Box::new(app_menu::AppMenu::default())]
 }
 
 /// 오른쪽, 왼→오 순서 (시계가 맨 오른쪽)

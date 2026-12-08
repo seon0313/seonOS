@@ -12,11 +12,15 @@
 seonOS/
 ├── Cargo.toml              워크스페이스
 ├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
+├── ipc/                    컴포지터 → 패널 이벤트 형식 (포커스된 앱)
 ├── panel/src/              상단 패널 (layer-shell 클라이언트, iced)
-│   ├── main.rs             왼쪽 모듈 | 빈 공간 | 오른쪽 모듈
+│   ├── main.rs             왼쪽 모듈 | 빈 공간 | 오른쪽 모듈, IPC 수신
+│   ├── dbusmenu.rs         앱이 내보낸 메뉴 읽기 (D-Bus)
 │   └── modules/            ← 패널 요소 하나 = 파일 하나
 │       ├── mod.rs          Module trait + 왼쪽/오른쪽 목록
-│       ├── menu.rs         seonOS 파일 편집 보기 이동 창
+│       ├── logo.rs         OS 로고 (assets/logo.svg)
+│       ├── app_name.rs     포커스된 앱 이름 (항상 표시)
+│       ├── app_menu.rs     앱 메뉴: 파일 편집 보기 ... (앱이 내보낼 때만)
 │       ├── wifi.rs  battery.rs  clock.rs
 ├── dock/src/               하단 독 (layer-shell 클라이언트, iced)
 │   ├── main.rs
@@ -28,11 +32,13 @@ seonOS/
     ├── input.rs            키보드/마우스 → 단축키 or 앱으로 전달
     ├── backend/
     │   └── winit.rs        기존 데스크탑 위 창으로 실행 (개발용)
+    ├── ipc.rs              패널에 포커스 변경 알림 (유닉스 소켓)
     ├── handlers/           Wayland 프로토콜 (프로토콜 하나 = 파일 하나)
     │   ├── mod.rs          seat, 클립보드, output
     │   ├── compositor.rs   표면 커밋
     │   ├── xdg_shell.rs    일반 앱 창
-    │   └── layer_shell.rs  바/독/런처용 표면
+    │   ├── layer_shell.rs  바/독/런처용 표면
+    │   └── appmenu.rs      앱 메뉴의 D-Bus 주소 받기
     └── wm/                 윈도우 관리 정책    ← 창 배치/포커스/타일링은 여기
         ├── mod.rs
         └── move_grab.rs    창 드래그 이동
@@ -47,6 +53,7 @@ pub struct Volume { level: u8 }
 
 impl Module for Volume {
     fn tick(&mut self) { /* 1초마다: 상태 읽기 */ }
+    // fn update(&mut self, msg: &Message) -> Task<Message>  ← Focus 등 이벤트가 필요하면
     fn view(&self) -> Option<Element<'_, Message>> {
         Some(text(format!("음량 {}%", self.level)).size(13).into())
     }
@@ -54,6 +61,19 @@ impl Module for Volume {
 ```
 
 그리고 `modules/mod.rs` 의 `left()` 또는 `right()` 목록에 한 줄 추가.
+
+## 앱 메뉴 (전역 메뉴) 동작 방식
+
+```
+앱 ──(Wayland: org_kde_kwin_appmenu)──▶ 컴포지터: "내 메뉴는 D-Bus :1.42 /MenuBar/1 에 있음"
+컴포지터 ──(유닉스 소켓, seon-ipc)──▶ 패널: 포커스 = app_id, 제목, 메뉴 주소
+패널 ──(D-Bus: com.canonical.dbusmenu GetLayout)──▶ 앱: 파일, 편집, 보기 ...
+```
+
+- 앱 이름: `<app_id>.desktop` 의 `Name[ko]` / `Name`. 메뉴가 없어도 항상 표시
+- 메뉴: 앱이 내보낼 때만 표시. KDE/Qt 앱이 이 방식 사용 (KDE 플랫폼 테마가 있어야 내보냄)
+- GTK 앱은 다른 방식(`gtk_shell1` 프로토콜 + `org.gtk.Menus`). 아직 미구현. 대부분의 GNOME 앱은 메뉴바 자체가 없음
+- TODO: 메뉴 클릭 시 드롭다운 (`GetLayout` 으로 하위 항목 읽고, 선택 시 `Event(id, "clicked")`)
 
 ## 독 앱 추가하기
 
