@@ -12,6 +12,15 @@
 seonOS/
 ├── Cargo.toml              워크스페이스
 ├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
+├── panel/src/              상단 패널 (layer-shell 클라이언트, iced)
+│   ├── main.rs             왼쪽 모듈 | 빈 공간 | 오른쪽 모듈
+│   └── modules/            ← 패널 요소 하나 = 파일 하나
+│       ├── mod.rs          Module trait + 왼쪽/오른쪽 목록
+│       ├── menu.rs         seonOS 파일 편집 보기 이동 창
+│       ├── wifi.rs  battery.rs  clock.rs
+├── dock/src/               하단 독 (layer-shell 클라이언트, iced)
+│   ├── main.rs
+│   └── apps.rs             ← 독에 고정할 앱 목록
 └── compositor/src/
     ├── main.rs             진입점, 이벤트 루프
     ├── state.rs            전역 상태 Seon, 프로그램 실행(spawn)
@@ -28,6 +37,27 @@ seonOS/
         ├── mod.rs
         └── move_grab.rs    창 드래그 이동
 ```
+
+## 패널 모듈 추가하기
+
+`panel/src/modules/` 에 파일을 하나 만들고 `Module` 구현:
+
+```rust
+pub struct Volume { level: u8 }
+
+impl Module for Volume {
+    fn tick(&mut self) { /* 1초마다: 상태 읽기 */ }
+    fn view(&self) -> Option<Element<'_, Message>> {
+        Some(text(format!("음량 {}%", self.level)).size(13).into())
+    }
+}
+```
+
+그리고 `modules/mod.rs` 의 `left()` 또는 `right()` 목록에 한 줄 추가.
+
+## 독 앱 추가하기
+
+`dock/src/apps.rs` 의 `APPS` 에 한 줄 추가. 아이콘은 테마 이름(예: `firefox`)으로 찾고, 없으면 첫 글자로 표시.
 
 ## 애니메이션 (`anim/`)
 
@@ -79,7 +109,8 @@ cargo run -- -c foot
 | 윈도우 관리 (타일링, 스냅, 워크스페이스) | `wm/` | `place_new_window`, `focus_window` 수정. 워크스페이스는 `Space` 를 여러 개 두거나 창을 unmap/map |
 | 창 크기 조절 | `handlers/xdg_shell.rs` | `resize_request` 구현 (Smithay `smallvil` 예제의 `resize_grab.rs` 참고) |
 | 창 스타일 (테두리, 둥근 모서리, 그림자) | `backend/` 렌더링 | 서버측 데코레이션(`xdg-decoration` 프로토콜) + `render_output` 에 커스텀 렌더 엘리먼트 추가 |
-| 상단 바 / 독 | 새 크레이트 `panel/`, `dock/` | layer-shell 클라이언트. `Layer::Top`, anchor 로 위/아래 고정, `exclusive_zone` 으로 창이 겹치지 않게 |
+| 메뉴 드롭다운 | `panel/` | iced_layershell 팝업으로 메뉴 표시. 실제 앱 메뉴를 받으려면 별도 프로토콜 필요 |
+| 독: 실행 중 표시, 호버 확대 | `dock/` | `wlr-foreign-toplevel-management` 프로토콜로 열린 창 목록 받기. 호버 확대는 `seon-anim` 사용 |
 | 실제 로그인 세션 | `backend/udev.rs` | DRM/KMS + libinput + libseat. Smithay `anvil` 예제의 `udev.rs` 참고 |
 | 로그인 화면 | 별도 | greetd + 직접 만든 greeter, 또는 기존 디스플레이 매니저에 `.desktop` 세션 등록 |
 

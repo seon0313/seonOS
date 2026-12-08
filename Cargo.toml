@@ -1,7 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["anim", "compositor"]
-# 나중에 추가할 크레이트 (각각 독립된 Wayland 클라이언트):
-#   "launcher"  - Cmd+Space 스타일 검색창
-#   "panel"     - 상단 상태바
-#   "dock"      - 하단 독
+members = ["anim", "compositor", "dock", "panel"]
+# 나중에 추가: "launcher" (Cmd+Space 검색창)
+#
+# 참고: Cargo.lock 에서 winit-core 를 0.31.0-beta.2 로 고정해둠.
+# beta.4 는 iced_layershell 0.19.1 의 의존성(iced_exdevtools)과 호환되지 않아 빌드가 깨진다.
+# `cargo update` 후 빌드가 깨지면:
+#   cargo update -p winit-common --precise 0.31.0-beta.2

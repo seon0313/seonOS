@@ -1,0 +1,9 @@
+[package]
+name = "seon-dock"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+iced = { version = "0.14", features = ["svg", "image"] }
+iced_layershell = "0.19"
+freedesktop-icons = "0.4"

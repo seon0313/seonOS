@@ -18,6 +18,9 @@ mod wm;
 use smithay::reexports::{calloop::EventLoop, wayland_server::Display};
 pub use state::Seon;
 
+/// 컴포지터와 함께 시작하는 셸 UI
+const AUTOSTART: &[&str] = &["seon-panel", "seon-dock"];
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
@@ -29,7 +32,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     backend::winit::init(&mut event_loop, &mut state)?;
 
-    // 시작 시 실행할 프로그램: `seon-compositor -c foot`
+    for cmd in AUTOSTART {
+        state.spawn(cmd);
+    }
+
+    // 시작 시 추가로 실행할 프로그램: `seon-compositor -c foot`
     let mut args = std::env::args().skip(1);
     if let (Some("-c" | "--command"), Some(cmd)) = (args.next().as_deref(), args.next()) {
         state.spawn(&cmd);

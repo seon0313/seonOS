@@ -55,9 +55,12 @@ impl Seon {
         };
 
         let mut map = layer_map_for_output(output);
-        map.arrange();
+        let changed = map.arrange();
         let layer = map.layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).unwrap().clone();
         drop(map);
+        if changed {
+            self.fit_windows_to_work_area();
+        }
 
         let sent = with_states(surface, |s| {
             s.data_map.get::<LayerSurfaceData>().unwrap().lock().unwrap().initial_configure_sent

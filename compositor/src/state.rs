@@ -17,6 +17,7 @@ use smithay::{
         shell::{wlr_layer::WlrLayerShellState, xdg::XdgShellState},
         shm::ShmState,
         socket::ListeningSocketSource,
+        viewporter::ViewporterState,
     },
 };
 
@@ -40,6 +41,7 @@ pub struct Seon {
     pub output_manager_state: OutputManagerState,
     pub seat_state: SeatState<Self>,
     pub data_device_state: DataDeviceState,
+    pub viewporter_state: ViewporterState,
 }
 
 impl Seon {
@@ -68,6 +70,7 @@ impl Seon {
             output_manager_state: OutputManagerState::new_with_xdg_output::<Self>(&dh),
             seat_state,
             data_device_state: DataDeviceState::new::<Self>(&dh),
+            viewporter_state: ViewporterState::new::<Self>(&dh),
             display_handle: dh,
         }
     }
@@ -76,6 +79,9 @@ impl Seon {
     pub fn spawn(&self, cmd: &str) {
         let mut parts = cmd.split_whitespace();
         let Some(bin) = parts.next() else { return };
+        // 같은 폴더의 seonOS 바이너리 우선 (cargo run 으로 실행해도 seon-panel 등을 찾도록)
+        let local = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(bin))).filter(|p| p.exists());
+        let bin = local.map_or(bin.into(), |p| p.into_os_string());
         match std::process::Command::new(bin).args(parts).env("WAYLAND_DISPLAY", &self.socket_name).spawn() {
             // 종료된 자식 프로세스 회수 (좀비 방지)
             Ok(mut child) => drop(std::thread::spawn(move || child.wait())),

@@ -26,6 +26,19 @@ impl Seon {
         self.space.map_element(window, loc, false);
     }
 
+    /// 바/독 영역이 생기거나 바뀌면, 그 밑에 깔린 창을 아래로 밀어냄
+    pub fn fit_windows_to_work_area(&mut self) {
+        let Some(output) = self.space.outputs().next() else { return };
+        let top = layer_map_for_output(output).non_exclusive_zone().loc.y;
+        let moves: Vec<_> = (self.space.elements())
+            .filter_map(|w| Some((w.clone(), self.space.element_location(w)?)))
+            .filter(|(_, loc)| loc.y < top)
+            .collect();
+        for (w, loc) in moves {
+            self.space.map_element(w, (loc.x, top), false);
+        }
+    }
+
     /// 창을 맨 앞으로 올리고 키보드 포커스 부여
     pub fn focus_window(&mut self, window: &Window, serial: Serial) {
         self.space.raise_element(window, true);
