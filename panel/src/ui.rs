@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use iced::widget::{button, container, svg, text, Button, Container, Svg, Text};
-use iced::{border, font, Color, Element, Font};
+use iced::{border, font, Color, Element};
 use seon_anim::{preset, Animation};
 use seon_theme::{color, radius};
 
@@ -33,7 +33,7 @@ impl Fx {
     }
 
     pub fn bold<'a>(&self, i: usize, s: impl text::IntoFragment<'a>) -> Text<'a> {
-        self.text(i, s).font(Font { weight: font::Weight::Bold, ..Font::DEFAULT })
+        self.text(i, s).font(seon_theme::font::weight(font::Weight::Bold))
     }
 
     /// SVG 아이콘 (높이 기준)

@@ -6,7 +6,7 @@ use seon_theme::{color, radius};
 
 use crate::Message;
 
-pub const BOLD: Font = Font { weight: font::Weight::Semibold, ..Font::DEFAULT };
+pub const BOLD: Font = seon_theme::font::weight(font::Weight::Semibold);
 
 fn c(rgba: seon_theme::Rgba) -> Color {
     rgba.into()
@@ -38,7 +38,7 @@ pub fn sidebar() -> container::Style {
 pub fn nav_item<'a>(icon: &'static str, label: &'a str, selected: bool, msg: Message) -> Element<'a, Message> {
     let fg = c(if selected { color::ON_PRIMARY_CONTAINER } else { color::ON_SURFACE_VARIANT });
     let glyph = svg(svg::Handle::from_memory(icon.as_bytes())).width(18).height(18).style(move |_, _| svg::Style { color: Some(fg) });
-    let label = text(label).color(fg).font(if selected { BOLD } else { Font::DEFAULT });
+    let label = text(label).color(fg).font(if selected { BOLD } else { seon_theme::font::DEFAULT });
     button(row![glyph, label].spacing(12).align_y(Alignment::Center))
         .width(Length::Fill)
         .padding([9, 14])
@@ -87,7 +87,7 @@ pub fn card(rows: Vec<Element<'_, Message>>) -> Element<'_, Message> {
 
 /// 왼쪽 이름 + 설명, 오른쪽 컨트롤
 pub fn setting_row<'a>(label: &'a str, hint: &'a str, control: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    let mut left = column![text(label).font(Font { weight: font::Weight::Medium, ..Font::DEFAULT })].spacing(2);
+    let mut left = column![text(label).font(seon_theme::font::weight(font::Weight::Medium))].spacing(2);
     if !hint.is_empty() {
         left = left.push(text(hint).size(12).color(c(color::ON_SURFACE_VARIANT)));
     }
@@ -123,7 +123,7 @@ pub fn switch<'a>(on: bool, f: impl Fn(bool) -> Message + 'a) -> Element<'a, Mes
 pub fn segmented<'a>(options: impl IntoIterator<Item = (String, bool, Message)>) -> Element<'a, Message> {
     let buttons = options.into_iter().map(|(label, on, msg)| {
         let fg = c(if on { color::ON_PRIMARY_CONTAINER } else { color::ON_SURFACE_VARIANT });
-        button(text(label).color(fg).font(if on { BOLD } else { Font::DEFAULT }))
+        button(text(label).color(fg).font(if on { BOLD } else { seon_theme::font::DEFAULT }))
             .padding([5, 14])
             .style(move |_, status| button::Style {
                 background: if on { Some(c(color::PRIMARY_CONTAINER).into()) } else { hover_layer(status) },

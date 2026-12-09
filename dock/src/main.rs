@@ -15,7 +15,7 @@ use iced_layershell::to_layer_message;
 use seon_config::Settings as Config;
 use seon_theme::{color, dock, radius, superellipse_rect};
 
-const MARGIN: i32 = 10; // 화면 아래와의 간격
+const MARGIN: i32 = 12; // 화면 아래와의 간격
 
 #[to_layer_message]
 #[derive(Debug, Clone)]
@@ -37,7 +37,7 @@ fn size() -> (f32, f32) {
 
 fn main() -> Result<(), iced_layershell::Error> {
     let (w, h) = size();
-    iced_layershell::application(
+    let mut app = iced_layershell::application(
         || Dock { icons: APPS.iter().map(|a| find_icon(a.icon)).collect(), config: Config::load() },
         || "seon-dock".into(),
         update,
@@ -58,7 +58,11 @@ fn main() -> Result<(), iced_layershell::Error> {
         },
         ..Default::default()
     })
-    .run()
+    .default_font(seon_theme::font::DEFAULT);
+    for f in seon_theme::font::FILES {
+        app = app.font(*f);
+    }
+    app.run()
 }
 
 fn update(dock: &mut Dock, msg: Message) -> Task<Message> {

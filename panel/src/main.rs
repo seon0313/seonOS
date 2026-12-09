@@ -52,7 +52,7 @@ struct Panel {
 fn main() -> Result<(), iced_layershell::Error> {
     let slots = |mods: Vec<Box<dyn Module>>| mods.into_iter().map(|module| Slot { module, last: String::new(), changed: Instant::now() }).collect();
 
-    iced_layershell::application(
+    let mut app = iced_layershell::application(
         move || Panel { left: slots(modules::left()), right: slots(modules::right()), config: Config::load() },
         || "seon-panel".into(),
         update,
@@ -76,7 +76,11 @@ fn main() -> Result<(), iced_layershell::Error> {
         },
         ..Default::default()
     })
-    .run()
+    .default_font(seon_theme::font::DEFAULT);
+    for f in seon_theme::font::FILES {
+        app = app.font(*f);
+    }
+    app.run()
 }
 
 fn update(panel: &mut Panel, msg: Message) -> Task<Message> {

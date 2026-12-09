@@ -76,8 +76,24 @@ pub mod radius {
     pub const FULL: f32 = 999.0; // 버튼, 스위치 (알약)
 }
 
-/// 글자 크기
+/// 글꼴: Pretendard (한글 11,172자 전부 + 라틴). SIL OFL 1.1 — 앱에 넣어 배포 가능 (fonts/OFL.txt)
 pub mod font {
+    pub const FAMILY: &str = "Pretendard";
+    /// 앱 바이너리에 넣어서 시스템에 글꼴이 없어도 똑같이 보이게 한다
+    pub const FILES: &[&[u8]] = &[
+        include_bytes!("../fonts/Pretendard-Regular.otf"),
+        include_bytes!("../fonts/Pretendard-Medium.otf"),
+        include_bytes!("../fonts/Pretendard-SemiBold.otf"),
+        include_bytes!("../fonts/Pretendard-Bold.otf"),
+    ];
+    #[cfg(feature = "iced")]
+    pub const DEFAULT: iced::Font = iced::Font::with_name(FAMILY);
+    #[cfg(feature = "iced")]
+    pub const fn weight(w: iced::font::Weight) -> iced::Font {
+        iced::Font { weight: w, ..DEFAULT }
+    }
+
+    // 크기
     pub const CAPTION: f32 = 11.0;
     pub const BODY: f32 = 13.0;
     pub const TITLE: f32 = 15.0;
@@ -87,8 +103,8 @@ pub mod font {
 /// 독 (컴포지터 블러도 같은 모양으로 잘라야 해서 여기 둔다)
 pub mod dock {
     pub const ICON: f32 = 52.0;
-    pub const PADDING: f32 = 10.0;
-    pub const GAP: f32 = 8.0;
+    pub const PADDING: f32 = 14.0;
+    pub const GAP: f32 = 10.0;
     pub const HEIGHT: f32 = ICON + 2.0 * PADDING;
     /// 높이의 절반 = 최대로 둥글게
     pub const RADIUS: f32 = HEIGHT / 2.0;

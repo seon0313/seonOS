@@ -141,11 +141,11 @@ fn fonts() -> Arc<usvg::fontdb::Database> {
     static DB: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
     DB.get_or_init(|| {
         let mut db = usvg::fontdb::Database::new();
-        db.load_system_fonts();
-        let has = |name: &str| db.faces().any(|f| f.families.iter().any(|(n, _)| n == name));
-        if let Some(f) = ["Inter", "Pretendard", "Noto Sans", "Cantarell", "DejaVu Sans", "Liberation Sans"].into_iter().find(|f| has(f)) {
-            db.set_sans_serif_family(f);
+        db.load_system_fonts(); // 다른 문자(이모지, 한자 ...) 대비
+        for data in seon_theme::font::FILES {
+            db.load_font_data(data.to_vec());
         }
+        db.set_sans_serif_family(seon_theme::font::FAMILY);
         Arc::new(db)
     })
     .clone()

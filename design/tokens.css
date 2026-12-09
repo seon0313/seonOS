@@ -3,6 +3,12 @@
  * 방향: macOS (반투명 재질, 얇은 테두리, 차분한 글자, 신호등 버튼)
  *     + Material 3 (시드 색에서 나온 톤 팔레트, 알약 버튼, 큰 둥근 모서리, 상태 레이어)
  */
+/* 글꼴: 앱과 같은 파일 (theme/fonts, SIL OFL 1.1) */
+@font-face { font-family: "Pretendard"; font-weight: 400; src: url("../theme/fonts/Pretendard-Regular.otf"); }
+@font-face { font-family: "Pretendard"; font-weight: 500; src: url("../theme/fonts/Pretendard-Medium.otf"); }
+@font-face { font-family: "Pretendard"; font-weight: 600; src: url("../theme/fonts/Pretendard-SemiBold.otf"); }
+@font-face { font-family: "Pretendard"; font-weight: 700; src: url("../theme/fonts/Pretendard-Bold.otf"); }
+
 :root {
   /* ── 시드 색 하나에서 나온 톤 (M3 tonal palette) ─────────────── */
   --primary: #b4c0ff;            /* 강조 (버튼, 켜진 스위치, 선택) */
@@ -46,14 +52,14 @@
   --r-full: 999px;/* 버튼, 칩, 스위치 (M3 알약) */
   /* 스쿼클(연속 곡률) 모서리: 원호보다 부드럽게 이어져서 같은 느낌을 내려면 반경을 더 크게 준다.
    * CSS: corner-shape: superellipse(k). k=1 원호, k=2 스쿼클. 독 바는 1.3 (둥글면서 부드럽게), 앱 아이콘은 squircle */
-  --r-squircle: 37px;  /* 독 높이의 절반 = 최대로 둥글게 */
+  --r-squircle: 41px;  /* 독 높이의 절반 = 최대로 둥글게 */
 
   /* ── 그림자 ──────────────────────────────────────────────────── */
   --shadow-window: 0 24px 60px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.35);
 
   /* ── 글꼴: 본문은 macOS 크기(13), 제목은 M3 처럼 또렷하게 ───── */
-  --font: "Inter", "Noto Sans CJK KR", sans-serif;
+  --font: "Pretendard", sans-serif;
   --fs-caption: 11px;
   --fs-body: 13px;
   --fs-title: 15px;

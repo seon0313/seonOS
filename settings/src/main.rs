@@ -23,7 +23,7 @@ struct App {
 }
 
 fn main() -> iced::Result {
-    iced::application(|| App { settings: Settings::load(), page: 0 }, update, view)
+    let mut app = iced::application(|| App { settings: Settings::load(), page: 0 }, update, view)
         .title("설정")
         .theme(|_: &App| ui::theme())
         .window(iced::window::Settings {
@@ -31,7 +31,11 @@ fn main() -> iced::Result {
             platform_specific: iced::window::settings::PlatformSpecific { application_id: "seon-settings".into(), ..Default::default() },
             ..Default::default()
         })
-        .run()
+        .default_font(font::DEFAULT);
+    for f in font::FILES {
+        app = app.font(*f);
+    }
+    app.run()
 }
 
 fn update(app: &mut App, msg: Message) {
@@ -52,7 +56,7 @@ fn view(app: &App) -> Element<'_, Message, Theme> {
 
     let section = &sections::ALL[app.page];
     let page = column![
-        text(section.name).size(font::HEADLINE).font(ui::BOLD),
+        text(section.name).size(font::HEADLINE).font(font::weight(iced::font::Weight::Bold)),
         ui::card((section.view)(&app.settings)),
     ]
     .spacing(16);
