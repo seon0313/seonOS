@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use seon_config::Settings;
+use seon_config::{ButtonSide, Settings};
 use smithay::reexports::calloop::{
     timer::{TimeoutAction, Timer},
     EventLoop,
@@ -12,6 +12,7 @@ use crate::Seon;
 
 pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) {
     state.apply_settings(Settings::load());
+    state.apply_gtk_buttons();
     event_loop
         .handle()
         .insert_source(Timer::immediate(), |_, _, state| {
@@ -29,6 +30,19 @@ impl Seon {
         if new.scale != self.scale() {
             self.set_scale(new.scale);
         }
-        self.settings = new; // blur 등은 렌더링할 때 이 값을 읽는다
+        let buttons_changed = new.buttons != self.settings.buttons;
+        self.settings = new; // blur, 버튼 위치 등은 그릴 때 이 값을 읽는다
+        if buttons_changed {
+            self.apply_gtk_buttons();
+        }
+    }
+
+    /// GTK 앱이 직접 그리는 타이틀바(CSD)도 같은 버튼 배치를 쓰도록
+    fn apply_gtk_buttons(&self) {
+        let layout = match self.settings.buttons {
+            ButtonSide::Left => "close,minimize,maximize:",
+            ButtonSide::Right => ":minimize,maximize,close",
+        };
+        self.spawn(&format!("gsettings set org.gnome.desktop.wm.preferences button-layout {layout}"));
     }
 }

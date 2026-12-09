@@ -12,6 +12,7 @@
 //!   wm        - 윈도우 관리 정책 (배치, 포커스, 이동)
 
 mod backend;
+mod decorations;
 mod handlers;
 mod input;
 mod ipc;

@@ -3,14 +3,18 @@ use smithay::{
     desktop::{find_popup_root_surface, get_popup_toplevel_coords, PopupKind, Window},
     input::{pointer::Focus, Seat},
     reexports::wayland_server::protocol::{wl_seat, wl_surface::WlSurface},
-    utils::{Serial, SERIAL_COUNTER},
+    utils::{Point, Serial, SERIAL_COUNTER},
     wayland::{
         compositor::with_states,
         shell::xdg::{PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState, XdgToplevelSurfaceData},
     },
 };
 
-use crate::{wm::MoveSurfaceGrab, Seon};
+use crate::{
+    decorations,
+    wm::{is_maximized, MoveSurfaceGrab},
+    Seon,
+};
 
 impl XdgShellHandler for Seon {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
@@ -21,7 +25,8 @@ impl XdgShellHandler for Seon {
         self.place_new_window(Window::new_wayland_window(surface));
     }
 
-    fn toplevel_destroyed(&mut self, _: ToplevelSurface) {
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        self.minimized.retain(|(w, _)| w.toplevel() != Some(&surface));
         self.focus_top_window();
     }
 
@@ -52,7 +57,20 @@ impl XdgShellHandler for Seon {
         pointer.set_grab(self, MoveSurfaceGrab { start_data, window, initial_window_location }, serial, Focus::Clear);
     }
 
-    // TODO: resize_request (창 크기 조절), maximize/fullscreen 요청
+    /// 앱이 직접 그린 타이틀바(CSD)의 최대화/최소화 버튼
+    fn maximize_request(&mut self, surface: ToplevelSurface) {
+        self.with_window(&surface, |s, w| if !is_maximized(w) { s.toggle_maximize(w) });
+    }
+
+    fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        self.with_window(&surface, |s, w| if is_maximized(w) { s.toggle_maximize(w) });
+    }
+
+    fn minimize_request(&mut self, surface: ToplevelSurface) {
+        self.with_window(&surface, |s, w| s.minimize(w));
+    }
+
+    // TODO: resize_request (창 크기 조절), fullscreen 요청
 
     fn grab(&mut self, _: PopupSurface, _: wl_seat::WlSeat, _: Serial) {}
 }
@@ -69,6 +87,10 @@ impl Seon {
             if !sent {
                 // 첫 커밋: 초기 configure 전송 + 새 창에 포커스
                 window.toplevel().unwrap().send_configure();
+                // 서버측 타이틀바가 붙으면 그만큼 아래로 (바 밑으로 숨지 않게)
+                if let Some(loc) = self.space.element_location(&window) {
+                    self.space.map_element(window.clone(), loc + Point::from((0, decorations::height(&window))), false);
+                }
                 self.focus_window(&window, SERIAL_COUNTER.next_serial());
             }
         }
@@ -78,6 +100,12 @@ impl Seon {
             if !popup.is_initial_configure_sent() {
                 popup.send_configure().expect("initial configure failed");
             }
+        }
+    }
+
+    fn with_window(&mut self, surface: &ToplevelSurface, f: impl FnOnce(&mut Self, &Window)) {
+        if let Some(w) = self.window_for_surface(surface.wl_surface()) {
+            f(self, &w);
         }
     }
 

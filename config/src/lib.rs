@@ -13,11 +13,21 @@ pub struct Settings {
     pub animations: bool,
     /// 화면 배율 (1.0, 1.25, 1.5, 2.0 ...)
     pub scale: f64,
+    /// 창 닫기·최소화·최대화 버튼 위치
+    pub buttons: ButtonSide,
+}
+
+/// Left = macOS 식 (왼쪽: 닫기, 최소화, 최대화), Right = Windows 식 (오른쪽: 최소화, 최대화, 닫기)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ButtonSide {
+    #[default]
+    Left,
+    Right,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { blur: true, animations: true, scale: 1.0 }
+        Self { blur: true, animations: true, scale: 1.0, buttons: ButtonSide::Left }
     }
 }
 
@@ -48,6 +58,7 @@ impl Settings {
                 "blur" => s.blur = v == "true",
                 "animations" => s.animations = v == "true",
                 "scale" => s.scale = v.parse().unwrap_or(1.0f64).clamp(0.5, 4.0),
+                "buttons" => s.buttons = if v == "right" { ButtonSide::Right } else { ButtonSide::Left },
                 _ => {}
             }
         }
@@ -59,13 +70,14 @@ impl std::fmt::Display for Settings {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         writeln!(f, "blur = {}", self.blur)?;
         writeln!(f, "animations = {}", self.animations)?;
-        writeln!(f, "scale = {}", self.scale)
+        writeln!(f, "scale = {}", self.scale)?;
+        writeln!(f, "buttons = {}", if self.buttons == ButtonSide::Right { "right" } else { "left" })
     }
 }
 
 #[test]
 fn roundtrip() {
-    let s = Settings { blur: false, animations: true, scale: 1.5 };
+    let s = Settings { blur: false, animations: true, scale: 1.5, buttons: ButtonSide::Right };
     assert_eq!(Settings::parse(&s.to_string()), s);
     assert_eq!(Settings::parse("garbage\nscale = x"), Settings::default());
 }

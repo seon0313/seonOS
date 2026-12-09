@@ -1,7 +1,8 @@
 use iced::Element;
 
 use super::Module;
-use crate::{icons, ui::Fx, Message};
+use crate::{ui::Fx, Message};
+use seon_icons as icons;
 
 /// /proc/net/wireless 의 신호 세기(0~70) → 막대 0~3
 #[derive(Debug, Default)]

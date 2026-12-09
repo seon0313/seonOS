@@ -3675,7 +3675,9 @@ version = "0.1.0"
 name = "seon-compositor"
 version = "0.1.0"
 dependencies = [
+ "resvg",
  "seon-config",
+ "seon-icons",
  "seon-ipc",
  "smithay",
  "tracing",
@@ -3702,6 +3704,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "seon-icons"
+version = "0.1.0"
+
+[[package]]
 name = "seon-ipc"
 version = "0.1.0"
 
@@ -3714,6 +3720,7 @@ dependencies = [
  "iced_layershell",
  "seon-anim",
  "seon-config",
+ "seon-icons",
  "seon-ipc",
  "tokio",
  "zbus",

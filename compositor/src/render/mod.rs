@@ -1,13 +1,13 @@
 //! 화면 그리기. 백엔드(winit, 나중에 udev)는 프레임마다 `render` 만 호출하면 된다.
 //!
-//! 그리는 순서 (앞 → 뒤): Overlay 레이어 → Top 레이어(+블러) → 창 → Bottom → Background
+//! 그리는 순서 (앞 → 뒤): Overlay 레이어 → Top 레이어(+블러) → 창(+타이틀바) → Bottom → Background
 
 mod blur;
 
 use smithay::{
     backend::renderer::{
         damage::OutputDamageTracker,
-        element::{surface::WaylandSurfaceRenderElement, AsRenderElements},
+        element::{memory::MemoryRenderBufferRenderElement, surface::WaylandSurfaceRenderElement, AsRenderElements},
         gles::{element::TextureShaderElement, GlesRenderer, GlesTarget},
     },
     desktop::{layer_map_for_output, LayerSurface},
@@ -19,7 +19,7 @@ use smithay::{
 
 pub use blur::Blur;
 
-use crate::Seon;
+use crate::{decorations, Seon};
 
 pub const BG_COLOR: [f32; 4] = [0.1, 0.1, 0.12, 1.0];
 
@@ -27,6 +27,7 @@ render_elements! {
     pub Elem<=GlesRenderer>;
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     Blur=TextureShaderElement,
+    Titlebar=MemoryRenderBufferRenderElement<GlesRenderer>,
 }
 
 pub fn render(
@@ -53,19 +54,27 @@ pub fn render(
             elems.extend(blur.patch(renderer, output, layer).map(Elem::from));
         }
     }
-    elems.extend(below(renderer, state, output, scale).into_iter().map(Elem::from));
+    elems.extend(below(renderer, state, output, scale));
 
     if let Err(e) = damage.render_output(renderer, fb, 0, &elems, BG_COLOR) {
         tracing::warn!("render failed: {e:?}");
     }
 }
 
-/// 창 + Bottom/Background 레이어 (블러의 재료이기도 함)
-fn below(renderer: &mut GlesRenderer, state: &Seon, output: &Output, scale: Scale<f64>) -> Vec<WaylandSurfaceRenderElement<GlesRenderer>> {
-    let geo = state.space.output_geometry(output).unwrap();
-    let mut elems = state.space.render_elements_for_region(renderer, &geo, scale, 1.0);
+/// 창(+타이틀바) + Bottom/Background 레이어 (블러의 재료이기도 함)
+fn below(renderer: &mut GlesRenderer, state: &Seon, output: &Output, scale: Scale<f64>) -> Vec<Elem> {
+    let mut elems: Vec<Elem> = vec![];
+    // 앞(위) 창부터
+    for window in state.space.elements().rev() {
+        let Some(geo) = state.space.element_geometry(window) else { continue };
+        let loc = (geo.loc - window.geometry().loc).to_physical_precise_round(scale);
+        elems.extend(window.render_elements::<WaylandSurfaceRenderElement<_>>(renderer, loc, scale, 1.0).into_iter().map(Elem::from));
+        if decorations::is_decorated(window) {
+            elems.extend(decorations::titlebar(renderer, state, window, geo, scale).map(Elem::from));
+        }
+    }
     for layer in layers(output, &[Layer::Bottom, Layer::Background]) {
-        elems.extend(layer_elems(renderer, output, &layer, scale));
+        elems.extend(layer_elems(renderer, output, &layer, scale).into_iter().map(Elem::from));
     }
     elems
 }

@@ -1,0 +1,7 @@
+[package]
+name = "seon-icons"
+version = "0.1.0"
+edition = "2021"
+
+# seonOS 공용 아이콘 (SVG 문자열 생성). 패널·컴포지터(창 버튼) 등이 같은 디자인을 쓰도록. 의존성 없음
+[dependencies]

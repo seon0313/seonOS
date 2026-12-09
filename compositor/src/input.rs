@@ -23,7 +23,9 @@ impl Seon {
                 let Some(output) = self.space.outputs().next() else { return };
                 let geo = self.space.output_geometry(output).unwrap();
                 let pos = event.position_transformed(geo.size) + geo.loc.to_f64();
-                let under = self.surface_under(pos);
+                // 타이틀바 위면 앱 대신 컴포지터가 마우스를 받는다
+                self.deco_hover = self.titlebar_at(pos);
+                let under = if self.deco_hover.is_some() { None } else { self.surface_under(pos) };
                 let pointer = self.seat.get_pointer().unwrap();
                 pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time: event.time_msec() });
                 pointer.frame(self);
@@ -33,7 +35,10 @@ impl Seon {
                 let pointer = self.seat.get_pointer().unwrap();
                 // 클릭하면 그 아래 표면에 포커스 (wm 모듈의 정책)
                 if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {
-                    self.focus_at(pointer.current_location(), serial);
+                    let pos = pointer.current_location();
+                    if !self.titlebar_press(pos, event.button_code(), serial) {
+                        self.focus_at(pos, serial);
+                    }
                 }
                 pointer.button(self, &ButtonEvent { button: event.button_code(), state: event.state(), serial, time: event.time_msec() });
                 pointer.frame(self);
@@ -79,6 +84,17 @@ impl Seon {
         match action.flatten() {
             Some(Action::Spawn(cmd)) => self.spawn(cmd),
             Some(Action::CloseWindow) => self.close_focused(),
+            Some(Action::Minimize) => {
+                if let Some(w) = self.focused_window() {
+                    self.minimize(&w);
+                }
+            }
+            Some(Action::Maximize) => {
+                if let Some(w) = self.focused_window() {
+                    self.toggle_maximize(&w);
+                }
+            }
+            Some(Action::Restore) => self.restore_minimized(),
             Some(Action::Quit) => self.loop_signal.stop(),
             None => {}
         }

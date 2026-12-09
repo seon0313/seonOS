@@ -2,7 +2,8 @@ use iced::widget::row;
 use iced::{Alignment, Element};
 
 use super::Module;
-use crate::{icons, ui::Fx, Message};
+use crate::{ui::Fx, Message};
+use seon_icons as icons;
 
 const PATH: &str = "/sys/class/power_supply/BAT0";
 

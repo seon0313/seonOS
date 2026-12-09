@@ -1,7 +1,9 @@
 //! 윈도우 관리 정책: 새 창 배치, 포커스, 닫기, 좌표 → 표면 찾기.
 //! 타일링/스냅/워크스페이스 등은 여기에 추가.
 
+mod actions;
 mod move_grab;
+pub use actions::is_maximized;
 pub use move_grab::MoveSurfaceGrab;
 
 use smithay::{
@@ -11,7 +13,7 @@ use smithay::{
     wayland::shell::wlr_layer::Layer,
 };
 
-use crate::Seon;
+use crate::{decorations, Seon};
 
 impl Seon {
     /// 새 창이 열렸을 때 위치 결정 (지금은 계단식 배치)
@@ -32,10 +34,11 @@ impl Seon {
         let top = layer_map_for_output(output).non_exclusive_zone().loc.y;
         let moves: Vec<_> = (self.space.elements())
             .filter_map(|w| Some((w.clone(), self.space.element_location(w)?)))
-            .filter(|(_, loc)| loc.y < top)
+            .filter(|(w, loc)| loc.y < top + decorations::height(w))
             .collect();
         for (w, loc) in moves {
-            self.space.map_element(w, (loc.x, top), false);
+            let y = top + decorations::height(&w);
+            self.space.map_element(w, (loc.x, y), false);
         }
     }
 
@@ -65,7 +68,7 @@ impl Seon {
                     w.set_activated(false);
                     w.toplevel().unwrap().send_pending_configure();
                 }
-                keyboard.set_focus(self, None, serial);
+                self.clear_focus();
             }
         }
     }
@@ -80,16 +83,29 @@ impl Seon {
         })
     }
 
-    /// 맨 위 창에 포커스 (창이나 런처가 닫혔을 때)
+    /// 맨 위 창에 포커스 (창이나 런처가 닫혔을 때). 창이 없으면 포커스 해제
     pub fn focus_top_window(&mut self) {
-        if let Some(window) = self.space.elements().last().cloned() {
-            self.focus_window(&window, SERIAL_COUNTER.next_serial());
+        match self.space.elements().last().cloned() {
+            Some(window) => self.focus_window(&window, SERIAL_COUNTER.next_serial()),
+            None => self.clear_focus(),
         }
     }
 
+    /// 키보드 포커스 해제. smithay 는 해제 때 focus_changed 를 안 불러서 패널에 직접 알린다
+    pub fn clear_focus(&mut self) {
+        self.seat.get_keyboard().unwrap().set_focus(self, None, SERIAL_COUNTER.next_serial());
+        self.broadcast_focus(None);
+    }
+
+    /// 좌표 아래에 Overlay/Top 레이어(바, 독, 런처)가 있는지
+    pub fn top_layer_at(&self, pos: Point<f64, Logical>) -> bool {
+        let Some(output) = self.space.outputs().next() else { return false };
+        let map = layer_map_for_output(output);
+        [Layer::Overlay, Layer::Top].into_iter().any(|l| map.layer_under(l, pos).is_some())
+    }
+
     pub fn close_focused(&mut self) {
-        let focused = self.seat.get_keyboard().unwrap().current_focus();
-        if let Some(window) = focused.and_then(|s| self.window_for_surface(&s)) {
+        if let Some(window) = self.focused_window() {
             window.toplevel().unwrap().send_close();
         }
     }

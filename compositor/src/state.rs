@@ -14,7 +14,10 @@ use smithay::{
         compositor::{CompositorClientState, CompositorState},
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
-        shell::{wlr_layer::WlrLayerShellState, xdg::XdgShellState},
+        shell::{
+            wlr_layer::WlrLayerShellState,
+            xdg::{decoration::XdgDecorationState, XdgShellState},
+        },
         shm::ShmState,
         socket::ListeningSocketSource,
         viewporter::ViewporterState,
@@ -38,10 +41,15 @@ pub struct Seon {
     /// 연결된 GTK 앱들 (메뉴바 숨김 여부를 다시 알리기 위해)
     pub gtk_shells: Vec<crate::handlers::gtk_shell::GtkShell1>,
     pub loop_handle: smithay::reexports::calloop::LoopHandle<'static, Self>,
+    /// 최소화된 창과 원래 위치
+    pub minimized: Vec<(Window, smithay::utils::Point<i32, smithay::utils::Logical>)>,
+    /// 마우스가 올라간 타이틀바 (호버 표시용)
+    pub deco_hover: Option<(Window, crate::decorations::Hit)>,
 
     // Smithay 프로토콜 상태
     pub compositor_state: CompositorState,
     pub xdg_shell_state: XdgShellState,
+    pub xdg_decoration_state: XdgDecorationState,
     pub layer_shell_state: WlrLayerShellState,
     pub shm_state: ShmState,
     pub output_manager_state: OutputManagerState,
@@ -78,9 +86,12 @@ impl Seon {
             ipc: Default::default(),
             gtk_shells: vec![],
             loop_handle: event_loop.handle(),
+            minimized: vec![],
+            deco_hover: None,
 
             compositor_state: CompositorState::new::<Self>(&dh),
             xdg_shell_state: XdgShellState::new::<Self>(&dh),
+            xdg_decoration_state: XdgDecorationState::new::<Self>(&dh),
             layer_shell_state: WlrLayerShellState::new::<Self>(&dh),
             shm_state: ShmState::new::<Self>(&dh, vec![]),
             output_manager_state: OutputManagerState::new_with_xdg_output::<Self>(&dh),

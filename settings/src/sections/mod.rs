@@ -3,6 +3,7 @@
 
 mod appearance;
 mod display;
+mod windows;
 
 use iced::widget::{column, container, row, text, Space};
 use iced::{border, Alignment, Element, Length};
@@ -12,7 +13,7 @@ use crate::Message;
 
 type Section = fn(&Settings) -> Vec<Element<'static, Message>>;
 
-pub const ALL: &[(&str, Section)] = &[("모양", appearance::view), ("디스플레이", display::view)];
+pub const ALL: &[(&str, Section)] = &[("모양", appearance::view), ("창", windows::view), ("디스플레이", display::view)];
 
 /// 둥근 카드에 행들을 담는다
 pub fn card(rows: Vec<Element<'_, Message>>) -> Element<'_, Message> {

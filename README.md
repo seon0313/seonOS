@@ -12,14 +12,14 @@
 seonOS/
 ├── Cargo.toml              워크스페이스
 ├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
-├── config/                 시스템 설정 파일 읽기/쓰기 (블러, 애니메이션, 배율)
+├── config/                 시스템 설정 파일 읽기/쓰기 (블러, 애니메이션, 배율, 창 버튼 위치)
+├── icons/                  공용 아이콘 (Wi-Fi, 배터리 0~100, 창 버튼 글리프) — 모두 같은 디자인 규칙
 ├── ipc/                    컴포지터 → 패널 이벤트 형식 (포커스된 앱)
 ├── settings/src/           설정 앱 (iced)
-│   └── sections/           ← 설정 섹션 하나 = 파일 하나 (모양, 디스플레이)
+│   └── sections/           ← 설정 섹션 하나 = 파일 하나 (모양, 창, 디스플레이)
 ├── panel/src/              상단 패널 (layer-shell 클라이언트, iced)
 │   ├── main.rs             왼쪽 모듈 | 빈 공간 | 오른쪽 모듈, IPC 수신, 페이드 관리
 │   ├── ui.rs               모듈 공용 그리기 도구 (글꼴, 크기, 페이드)
-│   ├── icons.rs            iOS 스타일 상태 아이콘 (Wi-Fi, 배터리)
 │   ├── menus/              앱이 내보낸 메뉴 읽기: dbusmenu.rs (Qt/KDE), gtk.rs (GTK)
 │   └── modules/            ← 패널 요소 하나 = 파일 하나
 │       ├── mod.rs          Module trait + 왼쪽/오른쪽 목록
@@ -39,19 +39,22 @@ seonOS/
     │   └── winit.rs        기존 데스크탑 위 창으로 실행 (개발용)
     ├── ipc.rs              패널에 포커스 변경 알림 (유닉스 소켓)
     ├── settings.rs         설정 파일 변경 감지 → 반영
+    ├── decorations/        서버측 타이틀바: mod.rs (버튼 배치·클릭), draw.rs (SVG → 텍스처)
     ├── render/             화면 그리기 (백엔드와 무관)
     │   ├── mod.rs          레이어·창 순서대로 그리기
     │   └── blur.rs/.frag   반투명 블러 (가우시안 + 둥근 모서리)
     ├── handlers/           Wayland 프로토콜 (프로토콜 하나 = 파일 하나)
     │   ├── mod.rs          seat, 클립보드, output
     │   ├── compositor.rs   표면 커밋
-    │   ├── xdg_shell.rs    일반 앱 창
+    │   ├── xdg_shell.rs    일반 앱 창 (최대화/최소화 요청 포함)
+    │   ├── decoration.rs   타이틀바를 컴포지터가 그리도록 협상 (xdg-decoration)
     │   ├── layer_shell.rs  바/독/런처용 표면
     │   ├── appmenu.rs      Qt/KDE 앱 메뉴의 D-Bus 주소 받기
     │   ├── gtk_shell.rs    GTK 앱 메뉴의 D-Bus 주소 받기 (protocols/gtk-shell.xml)
     │   └── scale.rs        HiDPI 배율 알림 (분수 배율 포함)
     └── wm/                 윈도우 관리 정책    ← 창 배치/포커스/타일링은 여기
         ├── mod.rs
+        ├── actions.rs      최대화/복원, 최소화/복원
         └── move_grab.rs    창 드래그 이동
 ```
 
@@ -74,7 +77,7 @@ impl Module for Volume {
 그리고 `modules/mod.rs` 의 `left()` 또는 `right()` 목록에 한 줄 추가. 모듈은 `#[derive(Debug)]` 필요.
 
 - **페이드는 자동**: 모듈 상태(Debug 출력)가 바뀌면 그 모듈이 다시 페이드인. `fx.text(i, ..)`, `fx.icon(i, ..)` 의 `i` 순서대로 45ms 간격으로 나타남
-- 아이콘은 `icons.rs` 에 SVG 를 만드는 함수 하나 추가 (둥근 끝 `stroke-linecap="round"`, 선 두께 2.3)
+- 아이콘은 `icons/src/lib.rs` 에 SVG 를 만드는 함수 하나 추가. 규칙: 둥근 끝/모서리, 선 두께 `STROKE`(2.3)·`GLYPH_STROKE`(1.5), 꺼진 부분은 `DIM`
 
 ## 앱 메뉴 (전역 메뉴) 동작 방식
 
@@ -108,6 +111,7 @@ impl Module for Volume {
 | `blur` | true | 패널·독·런처 뒤 블러 (컴포지터) + 배경 투명도 (패널·독) |
 | `animations` | true | 패널 페이드, 독 호버 확대 |
 | `scale` | 1.0 | 화면 배율 (HiDPI) |
+| `buttons` | left | 창 버튼 위치. `left` = macOS (닫기·최소화·최대화), `right` = Windows (최소화·최대화·닫기) |
 
 새 설정 추가: `config/src/lib.rs` 에 필드 → `settings/src/sections/` 에 컨트롤 → 쓰는 곳에서 `settings.xxx` 읽기.
 
@@ -117,6 +121,14 @@ impl Module for Volume {
 2. 그 텍스처를 가우시안 셰이더로 흐리게 + 둥근 모서리로 잘라서 레이어 바로 뒤에 그림
 
 대상과 모서리 반경은 `blur.rs` 의 `TARGETS` (레이어 namespace 기준).
+
+## 창 타이틀바 (`compositor/src/decorations/`)
+
+- `xdg-decoration` 을 지원하는 앱(foot, iced/winit 앱 등)은 컴포지터가 타이틀바를 그린다
+- 버튼 배치는 `layout()` 표 하나를 그리기와 클릭 판정이 같이 씀 → 버튼 추가/이동은 거기만 고치면 됨
+- 스스로 타이틀바를 그리는 GTK 앱(CSD)은 설정이 바뀔 때 `gsettings ... button-layout` 을 같이 바꿔서 배치를 맞춤
+- 타이틀바 모양은 SVG 로 만들고 resvg 로 화면 배율에 맞는 픽셀로 그림 (상태가 같으면 캐시)
+- 최소화한 창은 `Super+Shift+M` 으로 복원 (독에서 복원은 TODO)
 
 ## 애니메이션 (`anim/`)
 
@@ -157,6 +169,9 @@ cargo run -- -c foot
 | Super + Space   | 런처 (fuzzel)     |
 | Super + Enter   | 터미널 (foot)     |
 | Super + Q       | 포커스된 창 닫기  |
+| Super + M       | 최소화            |
+| Super + Shift+M | 최소화한 창 복원  |
+| Super + ↑       | 최대화/복원       |
 | Super + Esc     | 컴포지터 종료     |
 
 > 호스트 데스크탑(GNOME 등)이 Super 키를 먼저 가로챌 수 있다. 그럴 땐 `keybinds.rs` 에서 `mods.logo` 를 `mods.alt` 로 바꿔서 테스트.
@@ -167,7 +182,7 @@ cargo run -- -c foot
 |------|------|------|
 | 윈도우 관리 (타일링, 스냅, 워크스페이스) | `wm/` | `place_new_window`, `focus_window` 수정. 워크스페이스는 `Space` 를 여러 개 두거나 창을 unmap/map |
 | 창 크기 조절 | `handlers/xdg_shell.rs` | `resize_request` 구현 (Smithay `smallvil` 예제의 `resize_grab.rs` 참고) |
-| 창 스타일 (테두리, 둥근 모서리, 그림자) | `backend/` 렌더링 | 서버측 데코레이션(`xdg-decoration` 프로토콜) + `render_output` 에 커스텀 렌더 엘리먼트 추가 |
+| 창 그림자, 본문 둥근 모서리 | `render/` | 타이틀바처럼 창 뒤에 렌더 엘리먼트 추가 |
 | 메뉴 드롭다운 | `panel/` | iced_layershell 팝업으로 메뉴 표시. 실제 앱 메뉴를 받으려면 별도 프로토콜 필요 |
 | 독: 실행 중 표시 | `dock/` | `wlr-foreign-toplevel-management` 프로토콜로 열린 창 목록 받기 |
 | 다중 모니터 | `compositor/` | 지금은 출력 1개 기준 (`space.outputs().next()`) |

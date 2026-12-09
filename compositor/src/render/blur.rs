@@ -5,7 +5,7 @@ use smithay::{
         allocator::Fourcc,
         renderer::{
             damage::OutputDamageTracker,
-            element::{surface::WaylandSurfaceRenderElement, texture::TextureRenderElement, Id, Kind},
+            element::{texture::TextureRenderElement, Id, Kind},
             gles::{element::TextureShaderElement, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
             Bind, Offscreen, Renderer,
         },
@@ -15,7 +15,7 @@ use smithay::{
     utils::{Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
-use super::BG_COLOR;
+use super::{Elem, BG_COLOR};
 
 /// 블러를 받을 레이어(namespace)와 모서리 반경. 레이어 앱 쪽 배경 모양과 맞춘다
 const TARGETS: &[(&str, f32)] = &[("seon-panel", 0.0), ("seon-dock", 18.0), ("launcher", 12.0)];
@@ -48,7 +48,7 @@ impl Blur {
         &mut self,
         renderer: &mut GlesRenderer,
         output: &Output,
-        below: impl FnOnce(&mut GlesRenderer, Scale<f64>) -> Vec<WaylandSurfaceRenderElement<GlesRenderer>>,
+        below: impl FnOnce(&mut GlesRenderer, Scale<f64>) -> Vec<Elem>,
     ) {
         let full = output.current_mode().unwrap().size;
         let small: Size<i32, Physical> = ((full.w as f64 / DOWNSCALE) as i32, (full.h as f64 / DOWNSCALE) as i32).into();

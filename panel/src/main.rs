@@ -1,6 +1,5 @@
 //! 상단 패널: 왼쪽 = 로고, 앱 이름, 앱 메뉴 / 오른쪽 = 상태 표시. 각 요소는 modules/ 의 모듈.
 
-mod icons;
 mod menus;
 mod modules;
 mod ui;

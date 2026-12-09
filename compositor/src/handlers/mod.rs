@@ -1,7 +1,8 @@
 //! Wayland 프로토콜 핸들러. 프로토콜 하나 = 파일 하나.
 //!
 //!   compositor  - wl_compositor, wl_shm (표면/버퍼 기본)
-//!   xdg_shell   - 일반 앱 창
+//!   xdg_shell   - 일반 앱 창 (최대화/최소화 요청 포함)
+//!   decoration  - 타이틀바를 서버(컴포지터)가 그리도록 협상
 //!   layer_shell - 바/독/런처/배경화면 같은 "셸 UI" 표면
 //!   appmenu     - Qt/KDE 앱 메뉴(파일, 편집...)의 D-Bus 주소
 //!   gtk_shell   - GTK 앱 메뉴의 D-Bus 주소
@@ -10,6 +11,7 @@
 
 pub mod appmenu;
 mod compositor;
+mod decoration;
 pub mod gtk_shell;
 mod scale;
 mod layer_shell;

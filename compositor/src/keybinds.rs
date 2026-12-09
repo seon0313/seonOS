@@ -10,6 +10,9 @@ pub const LAUNCHER: &str = "fuzzel";
 pub enum Action {
     Spawn(&'static str),
     CloseWindow,
+    Minimize,
+    Maximize,
+    Restore,
     Quit,
 }
 
@@ -22,6 +25,9 @@ pub fn lookup(mods: &ModifiersState, sym: Keysym) -> Option<Action> {
         Keysym::space => Some(Action::Spawn(LAUNCHER)),
         Keysym::Return => Some(Action::Spawn(TERMINAL)),
         Keysym::q => Some(Action::CloseWindow),
+        Keysym::m => Some(Action::Minimize),
+        Keysym::M => Some(Action::Restore), // Super+Shift+M
+        Keysym::Up => Some(Action::Maximize),
         Keysym::Escape => Some(Action::Quit),
         _ => None,
     }
