@@ -12,10 +12,15 @@
 seonOS/
 ├── Cargo.toml              워크스페이스
 ├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
+├── config/                 시스템 설정 파일 읽기/쓰기 (블러, 애니메이션, 배율)
 ├── ipc/                    컴포지터 → 패널 이벤트 형식 (포커스된 앱)
+├── settings/src/           설정 앱 (iced)
+│   └── sections/           ← 설정 섹션 하나 = 파일 하나 (모양, 디스플레이)
 ├── panel/src/              상단 패널 (layer-shell 클라이언트, iced)
-│   ├── main.rs             왼쪽 모듈 | 빈 공간 | 오른쪽 모듈, IPC 수신
-│   ├── dbusmenu.rs         앱이 내보낸 메뉴 읽기 (D-Bus)
+│   ├── main.rs             왼쪽 모듈 | 빈 공간 | 오른쪽 모듈, IPC 수신, 페이드 관리
+│   ├── ui.rs               모듈 공용 그리기 도구 (글꼴, 크기, 페이드)
+│   ├── icons.rs            iOS 스타일 상태 아이콘 (Wi-Fi, 배터리)
+│   ├── menus/              앱이 내보낸 메뉴 읽기: dbusmenu.rs (Qt/KDE), gtk.rs (GTK)
 │   └── modules/            ← 패널 요소 하나 = 파일 하나
 │       ├── mod.rs          Module trait + 왼쪽/오른쪽 목록
 │       ├── logo.rs         OS 로고 (assets/logo.svg)
@@ -33,12 +38,18 @@ seonOS/
     ├── backend/
     │   └── winit.rs        기존 데스크탑 위 창으로 실행 (개발용)
     ├── ipc.rs              패널에 포커스 변경 알림 (유닉스 소켓)
+    ├── settings.rs         설정 파일 변경 감지 → 반영
+    ├── render/             화면 그리기 (백엔드와 무관)
+    │   ├── mod.rs          레이어·창 순서대로 그리기
+    │   └── blur.rs/.frag   반투명 블러 (가우시안 + 둥근 모서리)
     ├── handlers/           Wayland 프로토콜 (프로토콜 하나 = 파일 하나)
     │   ├── mod.rs          seat, 클립보드, output
     │   ├── compositor.rs   표면 커밋
     │   ├── xdg_shell.rs    일반 앱 창
     │   ├── layer_shell.rs  바/독/런처용 표면
-    │   └── appmenu.rs      앱 메뉴의 D-Bus 주소 받기
+    │   ├── appmenu.rs      Qt/KDE 앱 메뉴의 D-Bus 주소 받기
+    │   ├── gtk_shell.rs    GTK 앱 메뉴의 D-Bus 주소 받기 (protocols/gtk-shell.xml)
+    │   └── scale.rs        HiDPI 배율 알림 (분수 배율 포함)
     └── wm/                 윈도우 관리 정책    ← 창 배치/포커스/타일링은 여기
         ├── mod.rs
         └── move_grab.rs    창 드래그 이동
@@ -54,13 +65,16 @@ pub struct Volume { level: u8 }
 impl Module for Volume {
     fn tick(&mut self) { /* 1초마다: 상태 읽기 */ }
     // fn update(&mut self, msg: &Message) -> Task<Message>  ← Focus 등 이벤트가 필요하면
-    fn view(&self) -> Option<Element<'_, Message>> {
-        Some(text(format!("음량 {}%", self.level)).size(13).into())
+    fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {
+        Some(fx.text(0, format!("음량 {}%", self.level)).into())
     }
 }
 ```
 
-그리고 `modules/mod.rs` 의 `left()` 또는 `right()` 목록에 한 줄 추가.
+그리고 `modules/mod.rs` 의 `left()` 또는 `right()` 목록에 한 줄 추가. 모듈은 `#[derive(Debug)]` 필요.
+
+- **페이드는 자동**: 모듈 상태(Debug 출력)가 바뀌면 그 모듈이 다시 페이드인. `fx.text(i, ..)`, `fx.icon(i, ..)` 의 `i` 순서대로 45ms 간격으로 나타남
+- 아이콘은 `icons.rs` 에 SVG 를 만드는 함수 하나 추가 (둥근 끝 `stroke-linecap="round"`, 선 두께 2.3)
 
 ## 앱 메뉴 (전역 메뉴) 동작 방식
 
@@ -71,13 +85,34 @@ impl Module for Volume {
 ```
 
 - 앱 이름: `<app_id>.desktop` 의 `Name[ko]` / `Name`. 메뉴가 없어도 항상 표시
-- 메뉴: 앱이 내보낼 때만 표시. KDE/Qt 앱이 이 방식 사용 (KDE 플랫폼 테마가 있어야 내보냄)
-- GTK 앱은 다른 방식(`gtk_shell1` 프로토콜 + `org.gtk.Menus`). 아직 미구현. 대부분의 GNOME 앱은 메뉴바 자체가 없음
+- 메뉴: 앱이 내보낼 때만 표시
+  - Qt/KDE: `org_kde_kwin_appmenu` + `com.canonical.dbusmenu` (KDE 플랫폼 테마가 있어야 내보냄)
+  - GTK3/4: `gtk_shell1` + `org.gtk.Menus` (`GtkApplication` 에 메뉴바가 있는 앱)
+- GTK 앱이 창 안의 메뉴바를 숨기게 하려면 `~/.config/gtk-3.0/settings.ini` 에 `gtk-shell-shows-menubar=1`
 - TODO: 메뉴 클릭 시 드롭다운 (`GetLayout` 으로 하위 항목 읽고, 선택 시 `Event(id, "clicked")`)
 
 ## 독 앱 추가하기
 
 `dock/src/apps.rs` 의 `APPS` 에 한 줄 추가. 아이콘은 테마 이름(예: `firefox`)으로 찾고, 없으면 첫 글자로 표시.
+
+## 설정 (`config/`, `settings/`)
+
+`~/.config/seonos/settings.conf` 한 파일. 설정 앱이 저장하면 컴포지터·패널·독이 1초 안에 반영.
+
+| 키 | 기본값 | 효과 |
+|---|---|---|
+| `blur` | true | 패널·독·런처 뒤 블러 (컴포지터) + 배경 투명도 (패널·독) |
+| `animations` | true | 패널 페이드, 독 호버 확대 |
+| `scale` | 1.0 | 화면 배율 (HiDPI) |
+
+새 설정 추가: `config/src/lib.rs` 에 필드 → `settings/src/sections/` 에 컨트롤 → 쓰는 곳에서 `settings.xxx` 읽기.
+
+## 블러 동작 방식 (`compositor/src/render/blur.rs`)
+
+1. 블러 대상 레이어(패널·독·런처) **아래 장면**(창 + 배경)을 1/4 크기 텍스처에 그림
+2. 그 텍스처를 가우시안 셰이더로 흐리게 + 둥근 모서리로 잘라서 레이어 바로 뒤에 그림
+
+대상과 모서리 반경은 `blur.rs` 의 `TARGETS` (레이어 namespace 기준).
 
 ## 애니메이션 (`anim/`)
 
@@ -130,7 +165,8 @@ cargo run -- -c foot
 | 창 크기 조절 | `handlers/xdg_shell.rs` | `resize_request` 구현 (Smithay `smallvil` 예제의 `resize_grab.rs` 참고) |
 | 창 스타일 (테두리, 둥근 모서리, 그림자) | `backend/` 렌더링 | 서버측 데코레이션(`xdg-decoration` 프로토콜) + `render_output` 에 커스텀 렌더 엘리먼트 추가 |
 | 메뉴 드롭다운 | `panel/` | iced_layershell 팝업으로 메뉴 표시. 실제 앱 메뉴를 받으려면 별도 프로토콜 필요 |
-| 독: 실행 중 표시, 호버 확대 | `dock/` | `wlr-foreign-toplevel-management` 프로토콜로 열린 창 목록 받기. 호버 확대는 `seon-anim` 사용 |
+| 독: 실행 중 표시 | `dock/` | `wlr-foreign-toplevel-management` 프로토콜로 열린 창 목록 받기 |
+| 다중 모니터 | `compositor/` | 지금은 출력 1개 기준 (`space.outputs().next()`) |
 | 실제 로그인 세션 | `backend/udev.rs` | DRM/KMS + libinput + libseat. Smithay `anvil` 예제의 `udev.rs` 참고 |
 | 로그인 화면 | 별도 | greetd + 직접 만든 greeter, 또는 기존 디스플레이 매니저에 `.desktop` 세션 등록 |
 

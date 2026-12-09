@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-iced = { version = "0.14", features = ["svg", "image"] }
+iced = { version = "0.14", features = ["svg", "image", "tokio"] }
 iced_layershell = "0.19"
 freedesktop-icons = "0.4"
+seon-anim = { path = "../anim" }
+seon-config = { path = "../config" }

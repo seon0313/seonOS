@@ -3,6 +3,8 @@
 use std::io::Write;
 use std::os::unix::net::{UnixListener, UnixStream};
 
+use std::sync::Mutex;
+
 use seon_ipc::{Focus, MenuAddress};
 use smithay::{
     reexports::{
@@ -12,7 +14,7 @@ use smithay::{
     wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData},
 };
 
-use crate::{handlers::appmenu::menu_address, Seon};
+use crate::Seon;
 
 #[derive(Default)]
 pub struct Ipc {
@@ -64,6 +66,22 @@ fn focus_info(surface: &WlSurface) -> Focus {
         let data = s.data_map.get::<XdgToplevelSurfaceData>().unwrap().lock().unwrap();
         (data.app_id.clone().unwrap_or_default(), data.title.clone().unwrap_or_default())
     });
-    let menu = menu_address(surface).map(|(service, path)| MenuAddress { service, path });
-    Focus { app_id, title, menu }
+    Focus { app_id, title, menu: menu_address(surface) }
+}
+
+/// 앱이 알려준 메뉴 주소를 표면에 저장 (appmenu, gtk_shell 핸들러가 호출)
+pub fn set_menu_address(state: &mut Seon, surface: &WlSurface, address: Option<MenuAddress>) {
+    with_states(surface, |s| {
+        s.data_map.insert_if_missing_threadsafe(|| Mutex::new(None::<MenuAddress>));
+        *s.data_map.get::<Mutex<Option<MenuAddress>>>().unwrap().lock().unwrap() = address;
+    });
+    // 포커스된 창이면 패널에 다시 알림
+    let focused = state.seat.get_keyboard().unwrap().current_focus();
+    if focused.as_ref() == Some(surface) {
+        state.broadcast_focus(focused.as_ref());
+    }
+}
+
+fn menu_address(surface: &WlSurface) -> Option<MenuAddress> {
+    with_states(surface, |s| s.data_map.get::<Mutex<Option<MenuAddress>>>()?.lock().unwrap().clone())
 }

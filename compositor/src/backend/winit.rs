@@ -2,18 +2,16 @@ use std::time::Duration;
 
 use smithay::{
     backend::{
-        renderer::{damage::OutputDamageTracker, element::surface::WaylandSurfaceRenderElement, gles::GlesRenderer},
+        renderer::{damage::OutputDamageTracker, gles::GlesRenderer},
         winit::{self, WinitEvent},
     },
-    desktop::{layer_map_for_output, space::render_output},
+    desktop::layer_map_for_output,
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::calloop::EventLoop,
     utils::{Rectangle, Transform},
 };
 
-use crate::Seon;
-
-const BG_COLOR: [f32; 4] = [0.1, 0.1, 0.12, 1.0];
+use crate::{render, Seon};
 
 pub fn init(event_loop: &mut EventLoop<Seon>, state: &mut Seon) -> Result<(), Box<dyn std::error::Error>> {
     let (mut backend, winit) = winit::init::<GlesRenderer>()?;
@@ -29,6 +27,7 @@ pub fn init(event_loop: &mut EventLoop<Seon>, state: &mut Seon) -> Result<(), Bo
     state.space.map_output(&output, (0, 0));
 
     let mut damage_tracker = OutputDamageTracker::from_output(&output);
+    let mut blur = render::Blur::new(backend.renderer());
 
     event_loop.handle().insert_source(winit, move |event, _, state| match event {
         WinitEvent::Resized { size, .. } => {
@@ -40,11 +39,7 @@ pub fn init(event_loop: &mut EventLoop<Seon>, state: &mut Seon) -> Result<(), Bo
             let size = backend.window_size();
             {
                 let (renderer, mut fb) = backend.bind().unwrap();
-                // Space 의 창 + layer-shell 표면(바/독/런처)을 함께 그린다
-                render_output::<_, WaylandSurfaceRenderElement<GlesRenderer>, _, _>(
-                    &output, renderer, &mut fb, 1.0, 0, [&state.space], &[], &mut damage_tracker, BG_COLOR,
-                )
-                .unwrap();
+                render::render(renderer, &mut fb, &mut damage_tracker, &mut blur, state, &output);
             }
             backend.submit(Some(&[Rectangle::from_size(size)])).unwrap();
 

@@ -1,11 +1,11 @@
 //! 포커스된 앱 이름 (굵게). 메뉴 API 유무와 상관없이 항상 표시.
 
-use iced::widget::text;
-use iced::{font, Element, Font, Task};
+use iced::{Element, Task};
 
 use super::Module;
-use crate::Message;
+use crate::{ui::Fx, Message};
 
+#[derive(Debug)]
 pub struct AppName {
     name: String,
 }
@@ -28,9 +28,8 @@ impl Module for AppName {
         Task::none()
     }
 
-    fn view(&self) -> Option<Element<'_, Message>> {
-        let bold = Font { weight: font::Weight::Bold, ..Font::DEFAULT };
-        Some(text(&self.name).size(13).font(bold).into())
+    fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {
+        Some(fx.bold(0, &self.name).into())
     }
 }
 
@@ -44,9 +43,10 @@ fn desktop_name(app_id: &str) -> Option<String> {
     get("Name[ko]").or_else(|| get("Name"))
 }
 
-/// "org.mozilla.firefox" → "Firefox"
+/// "org.mozilla.firefox" → "Firefox", "foot" → "Foot"
 fn fallback(app_id: &str) -> String {
-    let last = app_id.rsplit('.').next().unwrap_or(app_id);
+    let reverse_dns = app_id.matches('.').count() >= 2;
+    let last = if reverse_dns { app_id.rsplit('.').next().unwrap_or(app_id) } else { app_id };
     let mut c = last.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }

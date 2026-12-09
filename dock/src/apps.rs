@@ -13,5 +13,5 @@ pub const APPS: &[App] = &[
     App { name: "터미널", icon: "utilities-terminal", cmd: "foot" },
     App { name: "파일", icon: "system-file-manager", cmd: "nautilus" },
     App { name: "브라우저", icon: "firefox", cmd: "firefox" },
-    App { name: "설정", icon: "preferences-system", cmd: "gnome-control-center" },
+    App { name: "설정", icon: "preferences-system", cmd: "seon-settings" },
 ];

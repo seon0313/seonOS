@@ -1,9 +1,11 @@
 //! 상단 패널: 왼쪽 = 로고, 앱 이름, 앱 메뉴 / 오른쪽 = 상태 표시. 각 요소는 modules/ 의 모듈.
 
-mod dbusmenu;
+mod icons;
+mod menus;
 mod modules;
+mod ui;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use iced::futures::SinkExt;
 use iced::widget::{container, row, Row, Space};
@@ -12,8 +14,10 @@ use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
 use iced_layershell::to_layer_message;
 use modules::Module;
+use seon_config::Settings as Config;
 use seon_ipc::Focus;
 use tokio::io::AsyncBufReadExt;
+use ui::Fx;
 
 pub const HEIGHT: u32 = 28;
 
@@ -23,33 +27,44 @@ pub const HEIGHT: u32 = 28;
 pub enum Message {
     /// 1초마다
     Tick,
+    /// 애니메이션 중일 때 매 프레임 (다시 그리기용)
+    Frame,
     /// 포커스된 앱이 바뀜 (컴포지터가 알려줌)
     Focus(Focus),
     /// 앱 메뉴를 D-Bus 로 읽어옴: (어느 앱의 메뉴인지, 메뉴 항목)
-    MenuLoaded(Focus, Vec<dbusmenu::Item>),
+    MenuLoaded(Focus, Vec<menus::Item>),
     MenuClicked(i32),
 }
 
+/// 모듈 + 내용이 마지막으로 바뀐 시각 (페이드 시작점)
+struct Slot {
+    module: Box<dyn Module>,
+    last: String,
+    changed: Instant,
+}
+
 struct Panel {
-    left: Vec<Box<dyn Module>>,
-    right: Vec<Box<dyn Module>>,
+    left: Vec<Slot>,
+    right: Vec<Slot>,
+    config: Config,
 }
 
 fn main() -> Result<(), iced_layershell::Error> {
+    let slots = |mods: Vec<Box<dyn Module>>| mods.into_iter().map(|module| Slot { module, last: String::new(), changed: Instant::now() }).collect();
+
     iced_layershell::application(
-        || Panel { left: modules::left(), right: modules::right() },
+        move || Panel { left: slots(modules::left()), right: slots(modules::right()), config: Config::load() },
         || "seon-panel".into(),
         update,
         view,
     )
     .theme(Theme::Dark)
-    .style(|_, _| iced::theme::Style { background_color: Color::from_rgba8(20, 20, 24, 0.85), text_color: Color::WHITE })
-    .subscription(|_| {
-        Subscription::batch([
-            iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
-            Subscription::run(focus_events),
-        ])
+    .style(|panel, _| iced::theme::Style {
+        // 블러가 켜져 있으면 더 투명하게 (뒤는 컴포지터가 흐리게 처리)
+        background_color: Color::from_rgba8(20, 20, 24, if panel.config.blur { 0.55 } else { 0.9 }),
+        text_color: Color::WHITE,
     })
+    .subscription(subscription)
     .settings(Settings {
         layer_settings: LayerShellSettings {
             anchor: Anchor::Top | Anchor::Left | Anchor::Right,
@@ -65,25 +80,49 @@ fn main() -> Result<(), iced_layershell::Error> {
 }
 
 fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
-    let modules = panel.left.iter_mut().chain(&mut panel.right);
-    Task::batch(modules.map(|m| {
+    if let Message::Tick = msg {
+        panel.config = Config::load();
+    }
+    let now = Instant::now();
+    let tasks = panel.left.iter_mut().chain(&mut panel.right).map(|slot| {
         if let Message::Tick = msg {
-            m.tick();
+            slot.module.tick();
         }
-        m.update(&msg)
-    }))
+        let task = slot.module.update(&msg);
+        // 상태가 바뀌었으면 다시 페이드인
+        let state = format!("{:?}", slot.module);
+        if state != slot.last {
+            slot.last = state;
+            slot.changed = now;
+        }
+        task
+    });
+    Task::batch(tasks.collect::<Vec<_>>())
 }
 
 fn view(panel: &Panel) -> Element<'_, Message, Theme> {
-    container(row![side(&panel.left), Space::new().width(Length::Fill), side(&panel.right)])
+    let anim = panel.config.animations;
+    container(row![side(&panel.left, anim), Space::new().width(Length::Fill), side(&panel.right, anim)])
         .padding([0, 12])
         .height(Length::Fill)
         .align_y(Alignment::Center)
         .into()
 }
 
-fn side(mods: &[Box<dyn Module>]) -> Row<'_, Message> {
-    row(mods.iter().filter_map(|m| m.view())).spacing(14).align_y(Alignment::Center)
+fn side(slots: &[Slot], animations: bool) -> Row<'_, Message> {
+    let now = Instant::now();
+    let items = slots.iter().filter_map(|s| s.module.view(&Fx { changed: s.changed, now, enabled: animations }));
+    row(items).spacing(14).align_y(Alignment::Center)
+}
+
+fn subscription(panel: &Panel) -> Subscription<Message> {
+    let now = Instant::now();
+    let animating = panel.config.animations && panel.left.iter().chain(&panel.right).any(|s| Fx::animating(s.changed, now));
+    Subscription::batch([
+        iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
+        Subscription::run(focus_events),
+        if animating { iced::time::every(Duration::from_millis(16)).map(|_| Message::Frame) } else { Subscription::none() },
+    ])
 }
 
 /// 컴포지터 IPC 소켓에서 포커스 이벤트 수신. 끊기면 1초 후 재접속

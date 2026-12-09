@@ -3,10 +3,12 @@
 //! 모듈 구성:
 //!   state     - 컴포지터 전역 상태 (Seon)
 //!   backend   - 화면 출력/입력 장치 (지금은 winit = 기존 데스크탑 위 창으로 실행)
+//!   render    - 화면 그리기 (블러 포함). 백엔드와 무관
 //!   handlers  - Wayland 프로토콜 처리 (xdg-shell, layer-shell 등)
 //!   input     - 입력 이벤트 → 단축키 or 클라이언트 전달
 //!   ipc       - 패널 등 셸 UI 에 포커스 변경 알림 (유닉스 소켓)
 //!   keybinds  - 단축키 테이블
+//!   settings  - 시스템 설정 반영 (블러, 배율 ...)
 //!   wm        - 윈도우 관리 정책 (배치, 포커스, 이동)
 
 mod backend;
@@ -14,6 +16,8 @@ mod handlers;
 mod input;
 mod ipc;
 mod keybinds;
+mod render;
+mod settings;
 mod state;
 mod wm;
 
@@ -33,6 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut state = Seon::new(&mut event_loop, display);
 
     backend::winit::init(&mut event_loop, &mut state)?;
+    settings::init(&mut event_loop, &mut state);
 
     for cmd in AUTOSTART {
         state.spawn(cmd);

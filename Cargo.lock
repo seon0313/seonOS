@@ -3675,12 +3675,20 @@ version = "0.1.0"
 name = "seon-compositor"
 version = "0.1.0"
 dependencies = [
+ "seon-config",
  "seon-ipc",
  "smithay",
  "tracing",
  "tracing-subscriber",
+ "wayland-backend",
  "wayland-protocols-plasma",
+ "wayland-scanner",
+ "wayland-server",
 ]
+
+[[package]]
+name = "seon-config"
+version = "0.1.0"
 
 [[package]]
 name = "seon-dock"
@@ -3689,6 +3697,8 @@ dependencies = [
  "freedesktop-icons",
  "iced",
  "iced_layershell",
+ "seon-anim",
+ "seon-config",
 ]
 
 [[package]]
@@ -3702,9 +3712,19 @@ dependencies = [
  "chrono",
  "iced",
  "iced_layershell",
+ "seon-anim",
+ "seon-config",
  "seon-ipc",
  "tokio",
  "zbus",
+]
+
+[[package]]
+name = "seon-settings"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "seon-config",
 ]
 
 [[package]]

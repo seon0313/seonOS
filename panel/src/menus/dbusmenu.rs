@@ -1,25 +1,15 @@
-//! com.canonical.dbusmenu 읽기: 앱이 내보낸 메뉴의 최상위 항목(파일, 편집, ...)
+//! com.canonical.dbusmenu (KDE/Qt 앱)
 
 use std::collections::HashMap;
 
 use seon_ipc::MenuAddress;
 use zbus::zvariant::OwnedValue;
 
-#[derive(Debug, Clone)]
-pub struct Item {
-    pub id: i32,
-    pub label: String,
-}
+use super::{strip_mnemonic, Item};
 
 type Props = HashMap<String, OwnedValue>;
 
-/// 실패하면 빈 목록 (= 메뉴 표시 안 함)
-pub async fn top_level(addr: MenuAddress) -> Vec<Item> {
-    load(&addr).await.unwrap_or_default()
-}
-
-async fn load(addr: &MenuAddress) -> zbus::Result<Vec<Item>> {
-    let conn = zbus::Connection::session().await?;
+pub async fn load(conn: &zbus::Connection, addr: &MenuAddress) -> zbus::Result<Vec<Item>> {
     let reply = conn
         .call_method(
             Some(addr.service.as_str()),
@@ -40,9 +30,4 @@ async fn load(addr: &MenuAddress) -> zbus::Result<Vec<Item>> {
             visible.then(|| Item { id, label: strip_mnemonic(&label) })
         })
         .collect())
-}
-
-/// "_File" → "File", "__" → "_" (단축키 표시용 밑줄 제거)
-fn strip_mnemonic(s: &str) -> String {
-    s.replace("__", "\0").replace('_', "").replace('\0', "_")
 }

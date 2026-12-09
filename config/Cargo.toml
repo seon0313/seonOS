@@ -1,0 +1,7 @@
+[package]
+name = "seon-config"
+version = "0.1.0"
+edition = "2021"
+
+# 시스템 설정 (설정 앱이 쓰고, 컴포지터·패널·독이 읽음). 의존성 없음
+[dependencies]

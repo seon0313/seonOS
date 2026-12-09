@@ -18,6 +18,7 @@ use smithay::{
         shm::ShmState,
         socket::ListeningSocketSource,
         viewporter::ViewporterState,
+        fractional_scale::FractionalScaleManagerState,
     },
 };
 
@@ -44,6 +45,10 @@ pub struct Seon {
     pub seat_state: SeatState<Self>,
     pub data_device_state: DataDeviceState,
     pub viewporter_state: ViewporterState,
+    pub fractional_scale_state: FractionalScaleManagerState,
+
+    /// 시스템 설정 (settings.rs 가 갱신)
+    pub settings: seon_config::Settings,
 }
 
 impl Seon {
@@ -58,6 +63,7 @@ impl Seon {
         let socket_name = init_wayland_socket(display, event_loop);
         crate::ipc::init(event_loop, &socket_name.to_string_lossy());
         crate::handlers::appmenu::init(&dh);
+        crate::handlers::gtk_shell::init(&dh);
 
         Self {
             start_time: std::time::Instant::now(),
@@ -76,6 +82,8 @@ impl Seon {
             seat_state,
             data_device_state: DataDeviceState::new::<Self>(&dh),
             viewporter_state: ViewporterState::new::<Self>(&dh),
+            fractional_scale_state: FractionalScaleManagerState::new::<Self>(&dh),
+            settings: Default::default(),
             display_handle: dh,
         }
     }

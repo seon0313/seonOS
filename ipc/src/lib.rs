@@ -1,7 +1,7 @@
 //! 컴포지터 → 셸 UI 이벤트.
 //! 유닉스 소켓에 한 줄 = 이벤트 하나, 필드는 탭으로 구분.
 //!
-//!   focus <TAB> app_id <TAB> title <TAB> menu_service <TAB> menu_path
+//!   focus <TAB> app_id <TAB> title <TAB> menu_kind <TAB> menu_service <TAB> menu_path
 
 use std::path::PathBuf;
 
@@ -20,21 +20,34 @@ pub fn socket_path_for(wayland_display: &str) -> PathBuf {
 pub struct Focus {
     pub app_id: String,
     pub title: String,
-    /// 앱이 메뉴를 내보낸 경우 D-Bus 주소 (com.canonical.dbusmenu)
+    /// 앱이 메뉴를 내보낸 경우 D-Bus 주소
     pub menu: Option<MenuAddress>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MenuAddress {
+    pub kind: MenuKind,
     pub service: String,
     pub path: String,
+}
+
+/// 앱 메뉴를 내보내는 방식
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MenuKind {
+    /// com.canonical.dbusmenu (KDE/Qt). 주소는 KDE appmenu 프로토콜로 받음
+    Dbusmenu,
+    /// org.gtk.Menus (GTK3/4). 주소는 gtk_shell1 프로토콜로 받음
+    Gtk,
 }
 
 impl Focus {
     pub fn to_line(&self) -> String {
         let clean = |s: &str| s.replace(['\t', '\n'], " ");
-        let (service, path) = self.menu.as_ref().map_or(("", ""), |m| (&m.service, &m.path));
-        format!("focus\t{}\t{}\t{}\t{}\n", clean(&self.app_id), clean(&self.title), clean(service), clean(path))
+        let (kind, service, path) = match &self.menu {
+            Some(m) => (if m.kind == MenuKind::Gtk { "gtk" } else { "dbusmenu" }, m.service.as_str(), m.path.as_str()),
+            None => ("", "", ""),
+        };
+        format!("focus\t{}\t{}\t{kind}\t{}\t{}\n", clean(&self.app_id), clean(&self.title), clean(service), clean(path))
     }
 
     pub fn from_line(line: &str) -> Option<Self> {
@@ -42,8 +55,9 @@ impl Focus {
         if f.next()? != "focus" {
             return None;
         }
-        let (app_id, title, service, path) = (f.next()?, f.next()?, f.next()?, f.next()?);
-        let menu = (!service.is_empty()).then(|| MenuAddress { service: service.into(), path: path.into() });
+        let (app_id, title, kind, service, path) = (f.next()?, f.next()?, f.next()?, f.next()?, f.next()?);
+        let kind = if kind == "gtk" { MenuKind::Gtk } else { MenuKind::Dbusmenu };
+        let menu = (!service.is_empty()).then(|| MenuAddress { kind, service: service.into(), path: path.into() });
         Some(Focus { app_id: app_id.into(), title: title.into(), menu })
     }
 }
@@ -53,7 +67,7 @@ fn roundtrip() {
     let f = Focus {
         app_id: "org.kde.kate".into(),
         title: "a\tb".into(),
-        menu: Some(MenuAddress { service: ":1.42".into(), path: "/MenuBar/1".into() }),
+        menu: Some(MenuAddress { kind: MenuKind::Gtk, service: ":1.42".into(), path: "/org/app/menus/menubar".into() }),
     };
     let back = Focus::from_line(&f.to_line()).unwrap();
     assert_eq!(back.title, "a b");

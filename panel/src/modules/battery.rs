@@ -1,12 +1,12 @@
-use iced::widget::text;
-use iced::Element;
+use iced::widget::row;
+use iced::{Alignment, Element};
 
 use super::Module;
-use crate::Message;
+use crate::{icons, ui::Fx, Message};
 
 const PATH: &str = "/sys/class/power_supply/BAT0";
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Battery {
     percent: Option<u8>,
     charging: bool,
@@ -19,8 +19,10 @@ impl Module for Battery {
         self.charging = read("status").trim() == "Charging";
     }
 
-    fn view(&self) -> Option<Element<'_, Message>> {
+    /// 배터리가 없으면(데스크탑) 표시 안 함
+    fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {
         let p = self.percent?;
-        Some(text(format!("{}{p}%", if self.charging { "⚡" } else { "" })).size(13).into())
+        let icon = fx.icon(1, icons::battery(p, self.charging), 25.0, 15.7);
+        Some(row![fx.text(0, format!("{p}%")), icon].spacing(5).align_y(Alignment::Center).into())
     }
 }

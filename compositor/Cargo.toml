@@ -8,6 +8,11 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 wayland-protocols-plasma = { version = "0.3", features = ["server"] }
 seon-ipc = { path = "../ipc" }
+seon-config = { path = "../config" }
+# gtk-shell 프로토콜 코드 생성용 (protocols/gtk-shell.xml)
+wayland-scanner = "0.31"
+wayland-backend = "0.3"
+wayland-server = "0.31"
 
 [dependencies.smithay]
 version = "0.7"

@@ -1,16 +1,16 @@
-//! 앱 메뉴 (파일, 편집, 보기 ...). 앱이 com.canonical.dbusmenu 로 내보낸 경우에만 표시.
+//! 앱 메뉴 (파일, 편집, 보기 ...). 앱이 내보낸 경우에만 표시 (menus/ 참고).
 
-use iced::widget::{button, row, text};
+use iced::widget::{button, row};
 use iced::{Element, Task};
 use seon_ipc::Focus;
 
 use super::Module;
-use crate::{dbusmenu, Message};
+use crate::{menus, ui::Fx, Message};
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct AppMenu {
     focus: Focus,
-    items: Vec<dbusmenu::Item>,
+    items: Vec<menus::Item>,
 }
 
 impl Module for AppMenu {
@@ -21,7 +21,7 @@ impl Module for AppMenu {
                 self.items.clear();
                 if let Some(addr) = f.menu.clone() {
                     let f = f.clone();
-                    return Task::perform(dbusmenu::top_level(addr), move |items| Message::MenuLoaded(f.clone(), items));
+                    return Task::perform(menus::top_level(addr), move |items| Message::MenuLoaded(f.clone(), items));
                 }
             }
             // 그 사이 포커스가 바뀌었으면 늦게 도착한 결과는 버림
@@ -32,12 +32,12 @@ impl Module for AppMenu {
         Task::none()
     }
 
-    fn view(&self) -> Option<Element<'_, Message>> {
+    fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {
         if self.items.is_empty() {
             return None;
         }
-        let items = self.items.iter().map(|i| {
-            button(text(&i.label).size(13)).padding([2, 6]).style(button::text).on_press(Message::MenuClicked(i.id)).into()
+        let items = self.items.iter().enumerate().map(|(n, i)| {
+            button(fx.text(n, &i.label)).padding([2, 6]).style(button::text).on_press(Message::MenuClicked(i.id)).into()
         });
         Some(row(items).spacing(2).into())
     }

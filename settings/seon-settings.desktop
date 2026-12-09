@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Name[ko]=설정
+Exec=seon-settings
+Icon=preferences-system

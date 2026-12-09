@@ -10,3 +10,5 @@ chrono = "0.4"
 tokio = { version = "1", features = ["net", "io-util", "time"] }
 zbus = "5"
 seon-ipc = { path = "../ipc" }
+seon-anim = { path = "../anim" }
+seon-config = { path = "../config" }
