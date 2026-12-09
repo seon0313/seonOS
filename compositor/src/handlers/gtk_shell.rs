@@ -1,9 +1,10 @@
 //! gtk_shell1 프로토콜: GTK3/4 앱이 메뉴바(org.gtk.Menus)의 D-Bus 주소를 알려준다.
+//! 반대로 컴포지터는 "메뉴바는 패널이 띄운다"(global_menu_bar)를 알려서 앱이 창 안 메뉴바를 숨기게 한다.
 //! 프로토콜 정의는 GTK 소스의 gdk/wayland/protocol/gtk-shell.xml 을 그대로 가져옴.
 
 use seon_ipc::{MenuAddress, MenuKind};
 use smithay::reexports::wayland_server::{
-    protocol::wl_surface::WlSurface, Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New,
+    protocol::wl_surface::WlSurface, Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
 };
 
 use crate::{ipc::set_menu_address, Seon};
@@ -22,13 +23,30 @@ mod protocol {
 
 use protocol::{gtk_shell1, gtk_surface1};
 
+pub use gtk_shell1::GtkShell1;
+
 pub fn init(dh: &DisplayHandle) {
     dh.create_global::<Seon, gtk_shell1::GtkShell1, _>(5, ());
 }
 
 impl GlobalDispatch<gtk_shell1::GtkShell1, ()> for Seon {
-    fn bind(_: &mut Self, _: &DisplayHandle, _: &Client, new: New<gtk_shell1::GtkShell1>, _: &(), init: &mut DataInit<'_, Self>) {
-        init.init(new, ()).capabilities(0);
+    fn bind(state: &mut Self, _: &DisplayHandle, _: &Client, new: New<gtk_shell1::GtkShell1>, _: &(), init: &mut DataInit<'_, Self>) {
+        let shell = init.init(new, ());
+        shell.capabilities(state.gtk_capabilities());
+        state.gtk_shells.push(shell);
+    }
+}
+
+impl Seon {
+    fn gtk_capabilities(&self) -> u32 {
+        if self.ipc.menu_shown() { gtk_shell1::Capability::GlobalMenuBar as u32 } else { 0 }
+    }
+
+    /// 패널이 연결되거나 끊길 때 호출. GTK 앱이 창 안 메뉴바를 숨기거나 다시 보여준다
+    pub fn update_gtk_capabilities(&mut self) {
+        let caps = self.gtk_capabilities();
+        self.gtk_shells.retain(|s| s.is_alive());
+        self.gtk_shells.iter().for_each(|s| s.capabilities(caps));
     }
 }
 

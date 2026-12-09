@@ -1,9 +1,15 @@
-//! 컴포지터 → 셸 UI 이벤트.
-//! 유닉스 소켓에 한 줄 = 이벤트 하나, 필드는 탭으로 구분.
+//! 컴포지터 ↔ 셸 UI 통신.
+//! 유닉스 소켓에 한 줄 = 메시지 하나, 필드는 탭으로 구분.
 //!
+//! 컴포지터 → 셸 UI:
 //!   focus <TAB> app_id <TAB> title <TAB> menu_kind <TAB> menu_service <TAB> menu_path
+//! 셸 UI → 컴포지터:
+//!   shows-menu   (앱 메뉴를 대신 띄우는 클라이언트. 연결된 동안 앱은 자기 메뉴바를 숨긴다)
 
 use std::path::PathBuf;
+
+/// 패널이 접속하자마자 보내는 줄
+pub const SHOWS_MENU: &str = "shows-menu\n";
 
 /// $XDG_RUNTIME_DIR/seonos-<WAYLAND_DISPLAY>.sock
 pub fn socket_path() -> PathBuf {

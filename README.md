@@ -88,7 +88,11 @@ impl Module for Volume {
 - 메뉴: 앱이 내보낼 때만 표시
   - Qt/KDE: `org_kde_kwin_appmenu` + `com.canonical.dbusmenu` (KDE 플랫폼 테마가 있어야 내보냄)
   - GTK3/4: `gtk_shell1` + `org.gtk.Menus` (`GtkApplication` 에 메뉴바가 있는 앱)
-- GTK 앱이 창 안의 메뉴바를 숨기게 하려면 `~/.config/gtk-3.0/settings.ini` 에 `gtk-shell-shows-menubar=1`
+- **패널이 메뉴를 띄우는 동안 앱은 창 안 메뉴바를 숨긴다**
+  - 패널이 IPC 에 접속하며 `shows-menu` 를 보냄 → 컴포지터가 GTK 앱에 `global_menu_bar` 능력을 알림 → GTK 가 메뉴바를 숨김
+  - 패널이 꺼지면 능력을 거둬들여서 앱이 즉시 메뉴바를 다시 보여줌
+  - GTK3 는 `gsettings-desktop-schemas` 패키지가 있어야 이 값을 읽는다 (일반 데스크탑엔 기본 설치)
+  - Qt/KDE 앱은 KDE 플랫폼 테마가 전역 메뉴를 감지하면 스스로 숨김
 - TODO: 메뉴 클릭 시 드롭다운 (`GetLayout` 으로 하위 항목 읽고, 선택 시 `Event(id, "clicked")`)
 
 ## 독 앱 추가하기

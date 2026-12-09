@@ -10,7 +10,7 @@ use smithay::reexports::calloop::{
 
 use crate::Seon;
 
-pub fn init(event_loop: &mut EventLoop<Seon>, state: &mut Seon) {
+pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) {
     state.apply_settings(Settings::load());
     event_loop
         .handle()

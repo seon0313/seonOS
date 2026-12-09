@@ -32,7 +32,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
 
-    let mut event_loop: EventLoop<Seon> = EventLoop::try_new()?;
+    let mut event_loop: EventLoop<'static, Seon> = EventLoop::try_new()?;
     let display: Display<Seon> = Display::new()?;
     let mut state = Seon::new(&mut event_loop, display);
 

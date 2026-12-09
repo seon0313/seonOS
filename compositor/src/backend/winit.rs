@@ -13,7 +13,7 @@ use smithay::{
 
 use crate::{render, Seon};
 
-pub fn init(event_loop: &mut EventLoop<Seon>, state: &mut Seon) -> Result<(), Box<dyn std::error::Error>> {
+pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Result<(), Box<dyn std::error::Error>> {
     let (mut backend, winit) = winit::init::<GlesRenderer>()?;
 
     let mode = Mode { size: backend.window_size(), refresh: 60_000 };

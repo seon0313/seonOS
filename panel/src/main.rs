@@ -16,7 +16,7 @@ use iced_layershell::to_layer_message;
 use modules::Module;
 use seon_config::Settings as Config;
 use seon_ipc::Focus;
-use tokio::io::AsyncBufReadExt;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use ui::Fx;
 
 pub const HEIGHT: u32 = 28;
@@ -125,10 +125,12 @@ fn subscription(panel: &Panel) -> Subscription<Message> {
     ])
 }
 
-/// 컴포지터 IPC 소켓에서 포커스 이벤트 수신. 끊기면 1초 후 재접속
+/// 컴포지터 IPC 소켓에서 포커스 이벤트 수신. 끊기면 1초 후 재접속.
+/// 접속하면 "앱 메뉴는 패널이 띄움"을 알려서, 앱이 창 안 메뉴바를 숨기게 한다
 fn focus_events() -> impl iced::futures::Stream<Item = Message> {
     iced::stream::channel(8, async |mut tx| loop {
-        if let Ok(stream) = tokio::net::UnixStream::connect(seon_ipc::socket_path()).await {
+        if let Ok(mut stream) = tokio::net::UnixStream::connect(seon_ipc::socket_path()).await {
+            let _ = stream.write_all(seon_ipc::SHOWS_MENU.as_bytes()).await;
             let mut lines = tokio::io::BufReader::new(stream).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 if let Some(focus) = Focus::from_line(&line) {

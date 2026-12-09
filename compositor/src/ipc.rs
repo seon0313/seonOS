@@ -1,8 +1,8 @@
 //! 셸 UI(패널 등)에 포커스 변경을 알리는 유닉스 소켓 서버. 형식은 seon-ipc 크레이트.
 
-use std::io::Write;
+use std::io::{ErrorKind, Read, Write};
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
-
 use std::sync::Mutex;
 
 use seon_ipc::{Focus, MenuAddress};
@@ -18,12 +18,25 @@ use crate::Seon;
 
 #[derive(Default)]
 pub struct Ipc {
-    clients: Vec<UnixStream>,
+    clients: Vec<Client>,
     last: Focus,
 }
 
+struct Client {
+    stream: UnixStream,
+    /// 앱 메뉴를 대신 띄우는 클라이언트(패널)인가
+    shows_menu: bool,
+}
+
+impl Ipc {
+    /// 앱 메뉴를 띄우는 패널이 연결돼 있나 → 앱은 자기 메뉴바를 숨겨도 된다
+    pub fn menu_shown(&self) -> bool {
+        self.clients.iter().any(|c| c.shows_menu)
+    }
+}
+
 /// 소켓을 열고 이벤트 루프에 등록
-pub fn init(event_loop: &mut EventLoop<Seon>, wayland_display: &str) {
+pub fn init(event_loop: &mut EventLoop<'static, Seon>, wayland_display: &str) {
     let path = seon_ipc::socket_path_for(wayland_display);
     let _ = std::fs::remove_file(&path);
     let listener = UnixListener::bind(&path).expect("ipc socket");
@@ -34,11 +47,39 @@ pub fn init(event_loop: &mut EventLoop<Seon>, wayland_display: &str) {
         .insert_source(Generic::new(listener, Interest::READ, Mode::Level), |_, listener, state| {
             while let Ok((mut stream, _)) = listener.accept() {
                 let _ = stream.set_nonblocking(true);
+                let Ok(reader) = stream.try_clone() else { continue };
                 if stream.write_all(state.ipc.last.to_line().as_bytes()).is_ok() {
-                    state.ipc.clients.push(stream);
+                    let fd = stream.as_raw_fd();
+                    state.ipc.clients.push(Client { stream, shows_menu: false });
+                    watch_client(state, reader, fd);
                 }
             }
             Ok(PostAction::Continue)
+        })
+        .unwrap();
+}
+
+/// 클라이언트가 보내는 줄을 읽는다. 연결이 끊기면 목록에서 뺀다
+fn watch_client(state: &mut Seon, reader: UnixStream, fd: RawFd) {
+    let handle = state.loop_handle.clone();
+    handle
+        .insert_source(Generic::new(reader, Interest::READ, Mode::Level), move |_, stream, state| {
+            let mut buf = [0u8; 256];
+            let closed = match (&**stream).read(&mut buf) {
+                Ok(0) => true,
+                Ok(n) => {
+                    if String::from_utf8_lossy(&buf[..n]).contains(seon_ipc::SHOWS_MENU.trim()) {
+                        state.ipc.clients.iter_mut().filter(|c| c.stream.as_raw_fd() == fd).for_each(|c| c.shows_menu = true);
+                    }
+                    false
+                }
+                Err(e) => e.kind() != ErrorKind::WouldBlock,
+            };
+            if closed {
+                state.ipc.clients.retain(|c| c.stream.as_raw_fd() != fd);
+            }
+            state.update_gtk_capabilities();
+            Ok(if closed { PostAction::Remove } else { PostAction::Continue })
         })
         .unwrap();
 }
@@ -56,7 +97,7 @@ impl Seon {
             return;
         }
         let line = focus.to_line();
-        self.ipc.clients.retain_mut(|c| c.write_all(line.as_bytes()).is_ok());
+        self.ipc.clients.retain_mut(|c| c.stream.write_all(line.as_bytes()).is_ok());
         self.ipc.last = focus;
     }
 }

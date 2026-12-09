@@ -35,6 +35,9 @@ pub struct Seon {
     pub seat: Seat<Self>,
     /// 패널 등에 포커스 변경 알림
     pub ipc: crate::ipc::Ipc,
+    /// 연결된 GTK 앱들 (메뉴바 숨김 여부를 다시 알리기 위해)
+    pub gtk_shells: Vec<crate::handlers::gtk_shell::GtkShell1>,
+    pub loop_handle: smithay::reexports::calloop::LoopHandle<'static, Self>,
 
     // Smithay 프로토콜 상태
     pub compositor_state: CompositorState,
@@ -52,7 +55,7 @@ pub struct Seon {
 }
 
 impl Seon {
-    pub fn new(event_loop: &mut EventLoop<Self>, display: Display<Self>) -> Self {
+    pub fn new(event_loop: &mut EventLoop<'static, Self>, display: Display<Self>) -> Self {
         let dh = display.handle();
 
         let mut seat_state = SeatState::new();
@@ -73,6 +76,8 @@ impl Seon {
             popups: PopupManager::default(),
             seat,
             ipc: Default::default(),
+            gtk_shells: vec![],
+            loop_handle: event_loop.handle(),
 
             compositor_state: CompositorState::new::<Self>(&dh),
             xdg_shell_state: XdgShellState::new::<Self>(&dh),
@@ -104,7 +109,7 @@ impl Seon {
 }
 
 /// Wayland 소켓을 열고 클라이언트 접속/메시지를 이벤트 루프에 연결
-fn init_wayland_socket(display: Display<Seon>, event_loop: &mut EventLoop<Seon>) -> OsString {
+fn init_wayland_socket(display: Display<Seon>, event_loop: &mut EventLoop<'static, Seon>) -> OsString {
     let socket = ListeningSocketSource::new_auto().unwrap();
     let socket_name = socket.socket_name().to_os_string();
     let handle = event_loop.handle();
