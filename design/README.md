@@ -1,6 +1,6 @@
 # seonOS 디자인
 
-macOS 와 Material 3 의 중간 스타일 예제. **아직 실제 앱에는 적용 안 됨.** 여기서 정한 뒤에 패널·독·설정·타이틀바에 옮긴다.
+macOS 와 Material 3 의 중간 스타일 예제. 여기서 정한 값은 `theme/src/lib.rs` (seon-theme) 에 옮겨서 패널·독·설정·타이틀바에 적용한다.
 
 | 가져온 것 | macOS | Material 3 |
 |---|---|---|

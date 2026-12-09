@@ -28,7 +28,7 @@ use smithay::{
 use super::{layout, Button, Hit, TITLE_H};
 use crate::Seon;
 
-const RADIUS: f64 = 10.0;
+use seon_theme::{color, window::{LIGHT, RADIUS}};
 
 /// 이 값이 같으면 다시 그리지 않는다
 #[derive(Clone, PartialEq)]
@@ -77,9 +77,9 @@ pub fn titlebar(
 
 fn svg(l: &Look) -> String {
     let (w, h) = (l.width as f64, TITLE_H as f64);
-    let bg = if l.focused { "#2b2b31" } else { "#232327" };
-    let fg = if l.focused { "rgba(255,255,255,0.88)" } else { "rgba(255,255,255,0.4)" };
-    let buttons: String = layout(l.side, l.width).iter().map(|&(b, x, bw)| button(l, b, x as f64, bw as f64, fg)).collect();
+    let bg = if l.focused { color::SURFACE_2 } else { color::SURFACE_1 }.css();
+    let fg = if l.focused { color::ON_SURFACE } else { color::ON_SURFACE_VARIANT }.css();
+    let buttons: String = layout(l.side, l.width).iter().map(|&(b, x, bw)| button(l, b, x as f64, bw as f64, &fg)).collect();
     // 제목은 버튼과 겹치지 않을 만큼만
     let max_chars = ((w - 170.0) / 7.5).max(0.0) as usize;
     let mut title: String = l.title.chars().take(max_chars).collect();
@@ -111,20 +111,20 @@ fn button(l: &Look, b: Button, x: f64, bw: f64, fg: &str) -> String {
         ButtonSide::Left => {
             let group_hover = matches!(l.hover, Some(Hit::Button(_)));
             let color = match b {
-                _ if !l.focused && !group_hover => "rgba(255,255,255,0.2)",
-                Button::Close => "#ff5f57",
-                Button::Minimize => "#febc2e",
-                Button::Maximize => "#28c840",
+                _ if !l.focused && !group_hover => color::SURFACE_4,
+                Button::Close => color::CLOSE,
+                Button::Minimize => color::MINIMIZE,
+                Button::Maximize => color::MAXIMIZE,
             };
             let g = if group_hover { glyph(shape, cx, cy, 5.0, "rgba(0,0,0,0.6)") } else { String::new() };
-            format!(r#"<circle cx="{cx}" cy="{cy}" r="6" fill="{color}"/>{g}"#)
+            format!(r#"<circle cx="{cx}" cy="{cy}" r="{}" fill="{}"/>{g}"#, LIGHT / 2.0, color.css())
         }
         // Windows: 넓은 사각 버튼, 호버 시 배경 (닫기는 빨강)
         ButtonSide::Right => {
             let hovered = l.hover == Some(Hit::Button(b));
             let (hover_bg, color) = match b {
                 Button::Close if hovered => ("#e81123", "white"),
-                _ => ("rgba(255,255,255,0.1)", fg),
+                _ => ("rgba(228,226,234,0.1)", fg),
             };
             let bg = if hovered { format!(r#"<rect x="{x}" width="{bw}" height="{}" fill="{hover_bg}"/>"#, TITLE_H) } else { String::new() };
             bg + &glyph(shape, cx, cy, 9.0, color)
@@ -143,7 +143,7 @@ fn fonts() -> Arc<usvg::fontdb::Database> {
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();
         let has = |name: &str| db.faces().any(|f| f.families.iter().any(|(n, _)| n == name));
-        if let Some(f) = ["Pretendard", "Noto Sans", "Cantarell", "DejaVu Sans", "Liberation Sans"].into_iter().find(|f| has(f)) {
+        if let Some(f) = ["Inter", "Pretendard", "Noto Sans", "Cantarell", "DejaVu Sans", "Liberation Sans"].into_iter().find(|f| has(f)) {
             db.set_sans_serif_family(f);
         }
         Arc::new(db)

@@ -10,6 +10,7 @@ wayland-protocols-plasma = { version = "0.3", features = ["server"] }
 seon-ipc = { path = "../ipc" }
 seon-config = { path = "../config" }
 seon-icons = { path = "../icons" }
+seon-theme = { path = "../theme" }
 # 타이틀바 SVG → 픽셀 (seon-icons 아이콘 + 제목 글자)
 resvg = "0.45"
 # gtk-shell 프로토콜 코드 생성용 (protocols/gtk-shell.xml)

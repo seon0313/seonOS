@@ -1,35 +1,36 @@
 //! 설정 섹션. 새 섹션 = 파일 하나 + ALL 에 한 줄.
-//! 섹션은 현재 설정을 받아 화면을 그리고, 바뀌면 Message::Changed(새 설정)을 보낸다.
+//! 섹션은 현재 설정을 받아 행(ui::setting_row)들을 돌려주고, 바뀌면 Message::Changed(새 설정)을 보낸다.
 
 mod appearance;
 mod display;
 mod windows;
 
-use iced::widget::{column, container, row, text, Space};
-use iced::{border, Alignment, Element, Length};
+use iced::Element;
 use seon_config::Settings;
 
 use crate::Message;
 
-type Section = fn(&Settings) -> Vec<Element<'static, Message>>;
-
-pub const ALL: &[(&str, Section)] = &[("모양", appearance::view), ("창", windows::view), ("디스플레이", display::view)];
-
-/// 둥근 카드에 행들을 담는다
-pub fn card(rows: Vec<Element<'_, Message>>) -> Element<'_, Message> {
-    container(column(rows).spacing(14))
-        .padding(16)
-        .width(Length::Fill)
-        .style(|_| container::Style {
-            background: Some(iced::Color::from_rgb8(40, 40, 46).into()),
-            border: border::rounded(12),
-            ..Default::default()
-        })
-        .into()
+pub struct Section {
+    pub name: &'static str,
+    /// 왼쪽 목록 아이콘 (SVG, 선 색은 앱이 칠함)
+    pub icon: &'static str,
+    pub view: fn(&Settings) -> Vec<Element<'static, Message>>,
 }
 
-/// 왼쪽 이름 + 설명, 오른쪽 컨트롤
-pub fn setting_row<'a>(label: &'a str, hint: &'a str, control: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    let left = column![text(label).size(14), text(hint).size(12).color([0.6, 0.6, 0.65])].spacing(2);
-    row![left, Space::new().width(Length::Fill), control.into()].align_y(Alignment::Center).into()
+pub const ALL: &[Section] = &[
+    Section { name: "모양", icon: icon!(r#"<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="black"/>"#), view: appearance::view },
+    Section { name: "창", icon: icon!(r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 9h17"/>"#), view: windows::view },
+    Section { name: "디스플레이", icon: icon!(r#"<rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M9 20h6M12 16.5V20"/>"#), view: display::view },
+];
+
+/// 24x24 선 아이콘 (둥근 끝, 두께 2 — seon-icons 와 같은 규칙)
+macro_rules! icon {
+    ($body:literal) => {
+        concat!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">"#,
+            $body,
+            "</svg>"
+        )
+    };
 }
+use icon;

@@ -3,7 +3,7 @@
 use iced::{Element, Task};
 
 use super::Module;
-use crate::{ui::Fx, Message};
+use crate::{ui::{self, Fx}, Message};
 
 #[derive(Debug)]
 pub struct AppName {
@@ -29,7 +29,7 @@ impl Module for AppName {
     }
 
     fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {
-        Some(fx.bold(0, &self.name).into())
+        Some(ui::pad(fx.bold(0, &self.name)).into())
     }
 }
 

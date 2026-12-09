@@ -3,9 +3,10 @@
 
 use std::time::{Duration, Instant};
 
-use iced::widget::{svg, text, Svg, Text};
-use iced::{font, Color, Font};
+use iced::widget::{button, container, svg, text, Button, Container, Svg, Text};
+use iced::{border, font, Color, Element, Font};
 use seon_anim::{preset, Animation};
+use seon_theme::{color, radius};
 
 pub const TEXT_SIZE: f32 = 13.0;
 /// 항목이 차례대로 나타나는 간격
@@ -28,7 +29,7 @@ impl Fx {
     }
 
     pub fn text<'a>(&self, i: usize, s: impl text::IntoFragment<'a>) -> Text<'a> {
-        text(s).size(TEXT_SIZE).color(Color { a: self.alpha(i), ..Color::WHITE })
+        text(s).size(TEXT_SIZE).color(Color { a: self.alpha(i), ..color::ON_SURFACE.into() })
     }
 
     pub fn bold<'a>(&self, i: usize, s: impl text::IntoFragment<'a>) -> Text<'a> {
@@ -44,4 +45,22 @@ impl Fx {
     pub fn animating(changed: Instant, now: Instant) -> bool {
         now.duration_since(changed) < preset::OPEN.duration + STAGGER * 12
     }
+}
+
+/// 패널 항목 공통 모양: 알약. 누를 수 있는 항목은 호버 때 살짝 밝아진다 (상태 레이어)
+pub fn pill<'a, M: Clone + 'a>(content: impl Into<Element<'a, M>>) -> Button<'a, M> {
+    button(content).padding([3, 10]).style(|_, status| button::Style {
+        background: match status {
+            button::Status::Hovered => Some(Color::from(color::HOVER).into()),
+            button::Status::Pressed => Some(Color::from(color::PRESSED).into()),
+            _ => None,
+        },
+        border: border::rounded(radius::FULL),
+        ..Default::default()
+    })
+}
+
+/// 누를 수 없는 항목도 같은 여백 (줄이 맞도록)
+pub fn pad<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<'a, M> {
+    container(content).padding([3, 6])
 }

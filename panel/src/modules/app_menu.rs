@@ -1,11 +1,11 @@
 //! 앱 메뉴 (파일, 편집, 보기 ...). 앱이 내보낸 경우에만 표시 (menus/ 참고).
 
-use iced::widget::{button, row};
+use iced::widget::row;
 use iced::{Element, Task};
 use seon_ipc::Focus;
 
 use super::Module;
-use crate::{menus, ui::Fx, Message};
+use crate::{menus, ui::{self, Fx}, Message};
 
 #[derive(Debug, Default)]
 pub struct AppMenu {
@@ -37,8 +37,8 @@ impl Module for AppMenu {
             return None;
         }
         let items = self.items.iter().enumerate().map(|(n, i)| {
-            button(fx.text(n, &i.label)).padding([2, 6]).style(button::text).on_press(Message::MenuClicked(i.id)).into()
+            ui::pill(fx.text(n, &i.label)).on_press(Message::MenuClicked(i.id)).into()
         });
-        Some(row(items).spacing(2).into())
+        Some(row(items).into())
     }
 }

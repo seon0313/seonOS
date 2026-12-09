@@ -1,70 +1,58 @@
-//! 하단 독: apps.rs 의 앱을 아이콘으로 나열, 클릭하면 실행. 마우스를 올리면 아이콘이 커진다.
+//! 하단 독: apps.rs 의 앱을 아이콘으로 나열, 클릭하면 실행.
+//! 모양(크기, 둥근 정도, 색)은 seon-theme 의 dock/color 값. 바 모서리는 초타원(부드러운 둥근 모서리).
 
 mod apps;
 
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use apps::{App, APPS, ICON_THEMES};
-use iced::widget::{button, container, image, mouse_area, row, svg, text};
-use iced::{border, Color, Element, Length, Subscription, Task, Theme};
+use iced::widget::{button, container, image, row, stack, svg, text};
+use iced::{border, Color, Element, Length, Task, Theme};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
 use iced_layershell::to_layer_message;
-use seon_anim::{preset, Animation};
 use seon_config::Settings as Config;
+use seon_theme::{color, dock, radius, superellipse_rect};
 
-const ICON: f32 = 48.0;
-/// 호버 시 커지는 양 (칸 크기는 그대로, 여백을 줄여서 커짐)
-const GROW: f32 = 8.0;
-const PAD: f32 = 6.0; // 아이콘 주변 여백
-const GAP: f32 = 4.0; // 아이콘 사이
-const EDGE: f32 = 8.0; // 독 테두리 안쪽 여백
-const MARGIN: i32 = 8; // 화면 아래와의 간격
+const MARGIN: i32 = 10; // 화면 아래와의 간격
 
 #[to_layer_message]
 #[derive(Debug, Clone)]
 enum Message {
     Launch(usize),
-    Hover(usize, bool),
-    Frame,
     Tick,
 }
 
 struct Dock {
     /// 시작할 때 아이콘 파일 경로를 한 번만 찾아둔다
     icons: Vec<Option<PathBuf>>,
-    /// 앱마다 호버 정도 0 → 1
-    hover: Vec<Animation>,
     config: Config,
 }
 
-fn main() -> Result<(), iced_layershell::Error> {
+fn size() -> (f32, f32) {
     let n = APPS.len() as f32;
-    let item = ICON + 2.0 * PAD;
-    let width = (n * item + (n - 1.0).max(0.0) * GAP + 2.0 * EDGE) as u32;
-    let height = (item + 2.0 * EDGE) as u32;
+    (n * dock::ICON + (n - 1.0).max(0.0) * dock::GAP + 2.0 * dock::PADDING, dock::HEIGHT)
+}
 
+fn main() -> Result<(), iced_layershell::Error> {
+    let (w, h) = size();
     iced_layershell::application(
-        || Dock {
-            icons: APPS.iter().map(|a| find_icon(a.icon)).collect(),
-            hover: APPS.iter().map(|_| Animation::new(0.0, 0.0, preset::MICRO)).collect(),
-            config: Config::load(),
-        },
+        || Dock { icons: APPS.iter().map(|a| find_icon(a.icon)).collect(), config: Config::load() },
         || "seon-dock".into(),
         update,
         view,
     )
     .theme(Theme::Dark)
-    .style(|_, _| iced::theme::Style { background_color: Color::TRANSPARENT, text_color: Color::WHITE })
-    .subscription(subscription)
+    .style(|_, _| iced::theme::Style { background_color: Color::TRANSPARENT, text_color: color::ON_SURFACE.into() })
+    .subscription(|_| iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick))
     .settings(Settings {
         layer_settings: LayerShellSettings {
             anchor: Anchor::Bottom,
             layer: Layer::Top,
-            size: Some((width, height)),
+            size: Some((w as u32, h as u32)),
             margin: (0, 0, MARGIN, 0),
-            exclusive_zone: height as i32,
+            exclusive_zone: h as i32,
             keyboard_interactivity: KeyboardInteractivity::None,
             ..Default::default()
         },
@@ -75,18 +63,7 @@ fn main() -> Result<(), iced_layershell::Error> {
 
 fn update(dock: &mut Dock, msg: Message) -> Task<Message> {
     match msg {
-        Message::Launch(i) => {
-            let mut parts = APPS[i].cmd.split_whitespace();
-            if let Some(bin) = parts.next() {
-                // 같은 폴더의 seonOS 프로그램(seon-settings 등) 우선
-                let local = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(bin))).filter(|p| p.exists());
-                let bin = local.map_or(bin.into(), |p| p.into_os_string());
-                if let Ok(mut child) = std::process::Command::new(bin).args(parts).spawn() {
-                    std::thread::spawn(move || child.wait()); // 좀비 방지
-                }
-            }
-        }
-        Message::Hover(i, on) => dock.hover[i].retarget(if on { 1.0 } else { 0.0 }, Instant::now()),
+        Message::Launch(i) => launch(APPS[i].cmd),
         Message::Tick => dock.config = Config::load(),
         _ => {}
     }
@@ -94,50 +71,55 @@ fn update(dock: &mut Dock, msg: Message) -> Task<Message> {
 }
 
 fn view(dock: &Dock) -> Element<'_, Message, Theme> {
-    let now = Instant::now();
     let items = APPS.iter().zip(&dock.icons).enumerate().map(|(i, (app, path))| {
-        let t = if dock.config.animations { dock.hover[i].value(now) as f32 } else { dock.hover[i].to as f32 };
-        let size = ICON + GROW * t;
-        let pad = PAD - GROW * t / 2.0;
-        let b = button(icon(app, path.as_ref(), size)).padding(pad).style(button::text).on_press(Message::Launch(i));
-        mouse_area(b).on_enter(Message::Hover(i, true)).on_exit(Message::Hover(i, false)).into()
+        button(icon(app, path.as_ref())).padding(0).style(button::text).on_press(Message::Launch(i)).into()
     });
-
-    let alpha = if dock.config.blur { 0.45 } else { 0.85 };
-    container(row(items).spacing(GAP))
-        .padding(EDGE)
-        .style(move |_| container::Style {
-            background: Some(Color::from_rgba8(30, 30, 36, alpha).into()),
-            border: border::rounded(18),
-            ..Default::default()
-        })
-        .into()
+    let icons = container(row(items).spacing(dock::GAP)).padding(dock::PADDING);
+    stack![background(dock.config.blur), icons].into()
 }
 
-fn subscription(dock: &Dock) -> Subscription<Message> {
-    let animating = dock.hover.iter().any(|a| !a.is_done(Instant::now()));
-    Subscription::batch([
-        iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
-        if animating { iced::time::every(Duration::from_millis(16)).map(|_| Message::Frame) } else { Subscription::none() },
-    ])
+/// 반투명 바: 초타원 모양 + 얇은 테두리. 뒤 블러는 컴포지터가 같은 모양으로 그린다
+fn background(blur: bool) -> Element<'static, Message> {
+    let (w, h) = size();
+    let fill = if blur { color::MATERIAL } else { color::MATERIAL_SOLID };
+    // 테두리가 잘리지 않게 0.5px 안쪽
+    let d = superellipse_rect(w - 1.0, h - 1.0, dock::RADIUS - 0.5, dock::CORNER);
+    let source = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}"><path transform="translate(0.5 0.5)" d="{d}" fill="{}" stroke="{}" stroke-width="1"/></svg>"#,
+        fill.css(),
+        color::HAIRLINE.css()
+    );
+    svg(svg::Handle::from_memory(source.into_bytes())).width(Length::Fill).height(Length::Fill).into()
 }
 
 /// 아이콘 파일 → svg/png, 없으면 앱 이름 첫 글자
-fn icon<'a>(app: &App, path: Option<&PathBuf>, size: f32) -> Element<'a, Message> {
+fn icon<'a>(app: &App, path: Option<&PathBuf>) -> Element<'a, Message> {
+    let size = dock::ICON;
     match path {
         Some(p) if p.extension().is_some_and(|e| e == "svg") => svg(p.clone()).width(size).height(size).into(),
         Some(p) => image(p.clone()).width(size).height(size).into(),
-        None => container(text(app.name.chars().next().unwrap_or('?')).size(size * 0.45))
+        None => container(text(app.name.chars().next().unwrap_or('?')).size(size * 0.42).color(color::ON_SECONDARY_CONTAINER))
             .center(Length::Fixed(size))
             .style(|_| container::Style {
-                background: Some(Color::from_rgba8(80, 80, 96, 1.0).into()),
-                border: border::rounded(12),
+                background: Some(Color::from(color::SECONDARY_CONTAINER).into()),
+                border: border::rounded(radius::LG - 5.0),
                 ..Default::default()
             })
             .into(),
     }
 }
 
+/// 같은 폴더의 seonOS 프로그램(seon-settings 등) 우선
+fn launch(cmd: &str) {
+    let mut parts = cmd.split_whitespace();
+    let Some(bin) = parts.next() else { return };
+    let local = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(bin))).filter(|p| p.exists());
+    let bin = local.map_or(bin.into(), |p| p.into_os_string());
+    if let Ok(mut child) = std::process::Command::new(bin).args(parts).spawn() {
+        std::thread::spawn(move || child.wait()); // 좀비 방지
+    }
+}
+
 fn find_icon(name: &str) -> Option<PathBuf> {
-    ICON_THEMES.iter().find_map(|t| freedesktop_icons::lookup(name).with_theme(t).with_size(48).find())
+    ICON_THEMES.iter().find_map(|t| freedesktop_icons::lookup(name).with_theme(t).with_size(64).find())
 }

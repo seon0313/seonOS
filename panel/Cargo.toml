@@ -12,4 +12,5 @@ zbus = "5"
 seon-ipc = { path = "../ipc" }
 seon-anim = { path = "../anim" }
 seon-icons = { path = "../icons" }
+seon-theme = { path = "../theme", features = ["iced"] }
 seon-config = { path = "../config" }

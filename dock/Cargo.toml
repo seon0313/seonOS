@@ -7,5 +7,5 @@ edition = "2021"
 iced = { version = "0.14", features = ["svg", "image", "tokio"] }
 iced_layershell = "0.19"
 freedesktop-icons = "0.4"
-seon-anim = { path = "../anim" }
 seon-config = { path = "../config" }
+seon-theme = { path = "../theme", features = ["iced"] }

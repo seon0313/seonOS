@@ -17,13 +17,24 @@ use smithay::{
 
 use super::{Elem, BG_COLOR};
 
-/// 블러를 받을 레이어(namespace)와 모서리 반경. 레이어 앱 쪽 배경 모양과 맞춘다
-const TARGETS: &[(&str, f32)] = &[("seon-panel", 0.0), ("seon-dock", 18.0), ("launcher", 12.0)];
+/// 블러를 받을 레이어와 모양. 레이어 앱 쪽 배경 모양과 맞춘다 (seon-theme)
+pub struct Target {
+    namespace: &'static str,
+    radius: f32,
+    /// 모서리 곡선 지수: 2 = 원호, 클수록 스쿼클에 가까움
+    corner: f32,
+}
+
+const TARGETS: &[Target] = &[
+    Target { namespace: "seon-panel", radius: 0.0, corner: 2.0 },
+    Target { namespace: "seon-dock", radius: seon_theme::dock::RADIUS, corner: seon_theme::dock::CORNER },
+    Target { namespace: "launcher", radius: 12.0, corner: 2.0 },
+];
 /// 장면을 몇 분의 1 크기로 그릴지 (클수록 더 흐리고 빠름)
 const DOWNSCALE: f64 = 4.0;
 
-pub fn radius(layer: &LayerSurface) -> Option<f32> {
-    TARGETS.iter().find(|(ns, _)| *ns == layer.namespace()).map(|(_, r)| *r)
+pub fn target(layer: &LayerSurface) -> Option<&'static Target> {
+    TARGETS.iter().find(|t| t.namespace == layer.namespace())
 }
 
 pub struct Blur {
@@ -38,6 +49,7 @@ impl Blur {
             UniformName::new("rect", UniformType::_4f),
             UniformName::new("size", UniformType::_2f),
             UniformName::new("radius", UniformType::_1f),
+            UniformName::new("corner", UniformType::_1f),
         ];
         let program = renderer.compile_custom_texture_shader(include_str!("blur.frag"), &uniforms).expect("blur shader");
         Self { program, texture: None }
@@ -67,7 +79,7 @@ impl Blur {
 
     /// 레이어 뒤에 깔 흐린 조각. 블러 대상이 아니면 None
     pub fn patch(&self, renderer: &GlesRenderer, output: &Output, layer: &LayerSurface) -> Option<TextureShaderElement> {
-        let radius = radius(layer)?;
+        let target = target(layer)?;
         let texture = self.texture.clone()?;
         let geo = layer_map_for_output(output).layer_geometry(layer)?;
         let scale = output.current_scale().fractional_scale();
@@ -96,7 +108,8 @@ impl Blur {
             Uniform::new("texel", (1.0 / tw, 1.0 / th)),
             Uniform::new("rect", (src.loc.x as f32 / tw, src.loc.y as f32 / th, src.size.w as f32 / tw, src.size.h as f32 / th)),
             Uniform::new("size", (geo.size.w as f32 * scale as f32, geo.size.h as f32 * scale as f32)),
-            Uniform::new("radius", radius * scale as f32),
+            Uniform::new("radius", target.radius * scale as f32),
+            Uniform::new("corner", target.corner),
         ];
         Some(TextureShaderElement::new(inner, self.program.clone(), uniforms))
     }

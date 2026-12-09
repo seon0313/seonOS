@@ -13,9 +13,12 @@ seonOS/
 ├── Cargo.toml              워크스페이스
 ├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
 ├── config/                 시스템 설정 파일 읽기/쓰기 (블러, 애니메이션, 배율, 창 버튼 위치)
+├── theme/                  공용 디자인 값 (색, 모서리, 크기, 초타원 모양) — design/tokens.css 를 코드로
+├── design/                 디자인 예제 (HTML → 이미지). 여기서 정하고 theme/ 에 옮긴다
 ├── icons/                  공용 아이콘 (Wi-Fi, 배터리 0~100, 창 버튼 글리프) — 모두 같은 디자인 규칙
 ├── ipc/                    컴포지터 → 패널 이벤트 형식 (포커스된 앱)
-├── settings/src/           설정 앱 (iced)
+├── settings/src/           설정 앱 (iced): 왼쪽 섹션 목록 + 오른쪽 내용
+│   ├── ui.rs               공용 위젯 (카드, 행, 스위치, 세그먼트, 목록 항목)
 │   └── sections/           ← 설정 섹션 하나 = 파일 하나 (모양, 창, 디스플레이)
 ├── panel/src/              상단 패널 (layer-shell 클라이언트, iced)
 │   ├── main.rs             왼쪽 모듈 | 빈 공간 | 오른쪽 모듈, IPC 수신, 페이드 관리
@@ -29,7 +32,7 @@ seonOS/
 │       ├── wifi.rs  battery.rs  clock.rs
 ├── dock/src/               하단 독 (layer-shell 클라이언트, iced)
 │   ├── main.rs
-│   └── apps.rs             ← 독에 고정할 앱 목록
+│   └── apps.rs             ← 독에 고정할 앱 목록 (바 모양은 seon-theme 의 dock 값)
 └── compositor/src/
     ├── main.rs             진입점, 이벤트 루프
     ├── state.rs            전역 상태 Seon, 프로그램 실행(spawn)
@@ -101,6 +104,16 @@ impl Module for Volume {
 ## 독 앱 추가하기
 
 `dock/src/apps.rs` 의 `APPS` 에 한 줄 추가. 아이콘은 테마 이름(예: `firefox`)으로 찾고, 없으면 첫 글자로 표시.
+
+## 디자인 (`design/`, `theme/`)
+
+macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알약 버튼, 큰 카드) 중간 스타일.
+
+1. `design/` 의 HTML 예제에서 모양을 정하고 (`node design/render.js` → 이미지)
+2. 정한 값을 `theme/src/lib.rs` 에 옮기면 패널·독·설정·타이틀바·블러가 같이 바뀐다
+
+독 바 모서리는 초타원(지수 `dock::CORNER`): 원을 잘라 붙인 모서리보다 곡선이 부드럽게 이어진다.
+컴포지터 블러(`blur.frag`)도 같은 지수로 잘라서 모양이 맞는다.
 
 ## 설정 (`config/`, `settings/`)
 

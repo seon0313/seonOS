@@ -3679,6 +3679,7 @@ dependencies = [
  "seon-config",
  "seon-icons",
  "seon-ipc",
+ "seon-theme",
  "smithay",
  "tracing",
  "tracing-subscriber",
@@ -3699,8 +3700,8 @@ dependencies = [
  "freedesktop-icons",
  "iced",
  "iced_layershell",
- "seon-anim",
  "seon-config",
+ "seon-theme",
 ]
 
 [[package]]
@@ -3722,6 +3723,7 @@ dependencies = [
  "seon-config",
  "seon-icons",
  "seon-ipc",
+ "seon-theme",
  "tokio",
  "zbus",
 ]
@@ -3732,6 +3734,14 @@ version = "0.1.0"
 dependencies = [
  "iced",
  "seon-config",
+ "seon-theme",
+]
+
+[[package]]
+name = "seon-theme"
+version = "0.1.0"
+dependencies = [
+ "iced",
 ]
 
 [[package]]

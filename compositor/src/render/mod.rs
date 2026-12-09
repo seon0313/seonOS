@@ -21,7 +21,11 @@ pub use blur::Blur;
 
 use crate::{decorations, Seon};
 
-pub const BG_COLOR: [f32; 4] = [0.1, 0.1, 0.12, 1.0];
+/// 바탕화면 색 (seon-theme). TODO: 배경화면은 Background 레이어 클라이언트로
+pub const BG_COLOR: [f32; 4] = {
+    let c = seon_theme::color::DESKTOP;
+    [c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0, 1.0]
+};
 
 render_elements! {
     pub Elem<=GlesRenderer>;
@@ -42,7 +46,7 @@ pub fn render(
     let top = layers(output, &[Layer::Overlay, Layer::Top]);
 
     // 블러가 필요한 레이어가 있으면, 그 아래 장면을 흐린 텍스처로 준비
-    let blur_on = state.settings.blur && top.iter().any(|l| blur::radius(l).is_some());
+    let blur_on = state.settings.blur && top.iter().any(|l| blur::target(l).is_some());
     if blur_on {
         blur.capture(renderer, output, |r, s| below(r, state, output, s));
     }

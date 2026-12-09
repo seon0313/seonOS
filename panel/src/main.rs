@@ -8,17 +8,18 @@ use std::time::{Duration, Instant};
 
 use iced::futures::SinkExt;
 use iced::widget::{container, row, Row, Space};
-use iced::{Alignment, Color, Element, Length, Subscription, Task, Theme};
+use iced::{Alignment, Element, Length, Subscription, Task, Theme};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
 use iced_layershell::to_layer_message;
 use modules::Module;
 use seon_config::Settings as Config;
 use seon_ipc::Focus;
+use seon_theme::color;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use ui::Fx;
 
-pub const HEIGHT: u32 = 28;
+pub const HEIGHT: u32 = 32;
 
 /// 모든 모듈이 같은 메시지를 받고, 필요한 것만 처리한다
 #[to_layer_message]
@@ -60,8 +61,8 @@ fn main() -> Result<(), iced_layershell::Error> {
     .theme(Theme::Dark)
     .style(|panel, _| iced::theme::Style {
         // 블러가 켜져 있으면 더 투명하게 (뒤는 컴포지터가 흐리게 처리)
-        background_color: Color::from_rgba8(20, 20, 24, if panel.config.blur { 0.55 } else { 0.9 }),
-        text_color: Color::WHITE,
+        background_color: if panel.config.blur { color::MATERIAL } else { color::MATERIAL_SOLID }.into(),
+        text_color: color::ON_SURFACE.into(),
     })
     .subscription(subscription)
     .settings(Settings {
@@ -102,7 +103,7 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
 fn view(panel: &Panel) -> Element<'_, Message, Theme> {
     let anim = panel.config.animations;
     container(row![side(&panel.left, anim), Space::new().width(Length::Fill), side(&panel.right, anim)])
-        .padding([0, 12])
+        .padding([0, 10])
         .height(Length::Fill)
         .align_y(Alignment::Center)
         .into()
@@ -111,7 +112,7 @@ fn view(panel: &Panel) -> Element<'_, Message, Theme> {
 fn side(slots: &[Slot], animations: bool) -> Row<'_, Message> {
     let now = Instant::now();
     let items = slots.iter().filter_map(|s| s.module.view(&Fx { changed: s.changed, now, enabled: animations }));
-    row(items).spacing(14).align_y(Alignment::Center)
+    row(items).spacing(6).align_y(Alignment::Center)
 }
 
 fn subscription(panel: &Panel) -> Subscription<Message> {

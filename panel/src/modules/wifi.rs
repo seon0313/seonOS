@@ -1,7 +1,7 @@
 use iced::Element;
 
 use super::Module;
-use crate::{ui::Fx, Message};
+use crate::{ui::{self, Fx}, Message};
 use seon_icons as icons;
 
 /// /proc/net/wireless 의 신호 세기(0~70) → 막대 0~3
@@ -22,6 +22,6 @@ impl Module for Wifi {
     }
 
     fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {
-        Some(fx.icon(0, icons::wifi(self.level), 18.0, 14.4).into())
+        Some(ui::pad(fx.icon(0, icons::wifi(self.level), 18.0, 14.4)).into())
     }
 }

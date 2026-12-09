@@ -2,7 +2,7 @@ use iced::widget::row;
 use iced::{Alignment, Element};
 
 use super::Module;
-use crate::{ui::Fx, Message};
+use crate::{ui::{self, Fx}, Message};
 use seon_icons as icons;
 
 const PATH: &str = "/sys/class/power_supply/BAT0";
@@ -24,6 +24,6 @@ impl Module for Battery {
     fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {
         let p = self.percent?;
         let icon = fx.icon(1, icons::battery(p, self.charging), 25.0, 15.7);
-        Some(row![fx.text(0, format!("{p}%")), icon].spacing(5).align_y(Alignment::Center).into())
+        Some(ui::pad(row![fx.text(0, format!("{p}%")), icon].spacing(5).align_y(Alignment::Center)).into())
     }
 }

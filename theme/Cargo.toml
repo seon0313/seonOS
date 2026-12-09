@@ -1,0 +1,12 @@
+[package]
+name = "seon-theme"
+version = "0.1.0"
+edition = "2021"
+
+# seonOS 디자인 값 (design/tokens.css 를 코드로 옮긴 것). 색·모서리·크기를 여기서만 바꾼다
+[dependencies]
+iced = { version = "0.14", default-features = false, optional = true }
+
+[features]
+# iced 앱(패널, 독, 설정)에서 Rgba → iced::Color 변환
+iced = ["dep:iced"]

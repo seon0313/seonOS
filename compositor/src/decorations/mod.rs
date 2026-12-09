@@ -17,7 +17,7 @@ use smithay::{
 
 use crate::{wm::MoveSurfaceGrab, Seon};
 
-pub const TITLE_H: i32 = 32;
+pub const TITLE_H: i32 = seon_theme::window::TITLEBAR;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Button {
@@ -39,7 +39,12 @@ pub enum Hit {
 pub fn layout(side: ButtonSide, width: i32) -> [(Button, i32, i32); 3] {
     use Button::*;
     match side {
-        ButtonSide::Left => [(Close, 10, 20), (Minimize, 30, 20), (Maximize, 50, 20)],
+        ButtonSide::Left => {
+            // 신호등: 지름 LIGHT, 간격 LIGHT_GAP. 클릭 영역은 간격까지 포함
+            use seon_theme::window::{LIGHT, LIGHT_GAP, LIGHT_INSET};
+            let (step, x0) = ((LIGHT + LIGHT_GAP) as i32, (LIGHT_INSET - LIGHT_GAP / 2.0) as i32);
+            [(Close, x0, step), (Minimize, x0 + step, step), (Maximize, x0 + 2 * step, step)]
+        }
         ButtonSide::Right => {
             let w = 46;
             [(Minimize, width - 3 * w, w), (Maximize, width - 2 * w, w), (Close, width - w, w)]

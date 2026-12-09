@@ -2,7 +2,7 @@ use chrono::{Datelike, Local, Timelike};
 use iced::Element;
 
 use super::Module;
-use crate::{ui::Fx, Message};
+use crate::{ui::{self, Fx}, Message};
 
 /// 예: 12월 8일 (화) 오후 3:05
 #[derive(Debug, Default)]
@@ -20,6 +20,6 @@ impl Module for Clock {
     }
 
     fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {
-        Some(fx.text(0, &self.text).into())
+        Some(ui::pad(fx.text(0, &self.text)).into())
     }
 }
