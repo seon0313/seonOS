@@ -31,7 +31,6 @@
   .content { flex: 1; padding: 0 28px; overflow: hidden; }
   .content .titlebar { padding: 0; }
   .content h1 { font-size: var(--fs-headline); font-weight: 700; margin: 6px 0 2px; }
-  .content .sub { color: var(--on-surface-variant); margin-bottom: 6px; }
   .swatches { display: flex; gap: 10px; }
   .swatches i { width: 22px; height: 22px; border-radius: 50%; display: block; }
   .swatches i.on { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 4px var(--on-surface); }
@@ -42,14 +41,13 @@
   .term pre b { color: var(--primary); font-weight: 500; }
 
   /* 독 */
-  .dock { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); padding: 8px; border-radius: var(--r-lg); display: flex; gap: 8px; align-items: flex-end; box-shadow: var(--shadow-float); }
+  .dock { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); padding: 8px; border-radius: var(--r-squircle); corner-shape: squircle; display: flex; gap: 8px; align-items: center; box-shadow: var(--shadow-float); }
   .dock .app { width: 52px; height: 52px; border-radius: 15px; display: flex; align-items: center; justify-content: center; position: relative; color: white; }
   .dock .app svg { width: 26px; height: 26px; stroke-width: 2.2; }
   .dock .app.running::after { content: ""; position: absolute; bottom: -7px; width: 12px; height: 3px; border-radius: 2px; background: var(--on-surface); opacity: 0.7; }
   .dock .app.focused::after { width: 18px; background: var(--primary); opacity: 1; }
-  .dock .app.hovered { width: 60px; height: 60px; border-radius: 17px; }
   .dock .tip { position: absolute; top: -38px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 4px 10px; border-radius: var(--r-full); background: var(--material-strong); border: 1px solid var(--hairline); font-size: 12px; font-weight: 500; }
-  .dock .sep { width: 1px; height: 40px; background: var(--hairline); margin: 0 4px 6px; align-self: center; }
+  .dock .sep { width: 1px; height: 40px; background: var(--hairline); margin: 0 4px; }
   .g1 { background: linear-gradient(160deg, #3a3d4a, #1d1e25); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1); }
   .g2 { background: linear-gradient(160deg, #6f8cff, #4256d6); }
   .g3 { background: linear-gradient(160deg, #ff9d6c, #e8604c); }
@@ -114,7 +112,6 @@
   <div class="content">
     <div class="titlebar"><div class="title" style="left:-220px">모양</div></div>
     <h1>모양</h1>
-    <div class="sub">테마, 강조 색, 반투명 효과</div>
 
     <div class="section-title">테마</div>
     <div class="card">
@@ -139,7 +136,7 @@
 <div class="dock material">
   <div class="app g1 running"><svg class="icon" viewBox="0 0 24 24"><path d="M6 8l4 4-4 4M12 17h6"/></svg></div>
   <div class="app g2"><svg class="icon" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></div>
-  <div class="app g3 hovered"><div class="tip">브라우저</div><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/></svg></div>
+  <div class="app g3"><div class="tip">브라우저</div><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/></svg></div>
   <div class="app g4"><svg class="icon" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></div>
   <div class="app g5"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M4 15l4.5-4.5 4 4 2.5-2.5 5 5"/><circle cx="15.5" cy="8.5" r="1.5"/></svg></div>
   <div class="sep"></div>
