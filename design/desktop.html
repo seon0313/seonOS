@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<!-- 데스크탑 전체 예제: 상단바(+열린 메뉴) · 창 2개 · 독. 색/모서리는 tokens.css -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  body { width: 1440px; height: 900px; overflow: hidden; position: relative;
+    background:
+      radial-gradient(900px 600px at 15% 20%, #3a3f8f 0%, transparent 60%),
+      radial-gradient(800px 600px at 85% 80%, #2c6b78 0%, transparent 60%),
+      radial-gradient(700px 500px at 70% 10%, #6b3a78 0%, transparent 55%),
+      #15161c; }
+
+  /* 상단바 */
+  .panel { position: absolute; top: 0; left: 0; right: 0; height: 32px; display: flex; align-items: center; padding: 0 10px; gap: 2px; border-width: 0 0 1px; }
+  .panel .item { height: 24px; padding: 0 10px; border-radius: var(--r-full); display: flex; align-items: center; gap: 6px; }
+  .panel .item.app { font-weight: 700; }
+  .panel .item.open { background: var(--hover); }
+  .panel .spacer { flex: 1; }
+  .panel .pill { height: 24px; padding: 0 10px; border-radius: var(--r-full); display: flex; align-items: center; gap: 10px; background: var(--hover); }
+
+  /* 설정 앱 */
+  .settings { left: 500px; top: 92px; width: 820px; height: 560px; flex-direction: row; }
+  .sidebar { width: 220px; background: var(--material); backdrop-filter: var(--blur); border-right: 1px solid var(--hairline); padding: 0 10px; display: flex; flex-direction: column; gap: 2px; }
+  .sidebar .titlebar { padding: 0 4px; margin-bottom: 6px; }
+  .sidebar .field { margin: 0 2px 10px; height: 32px; }
+  .nav { height: 36px; border-radius: var(--r-full); display: flex; align-items: center; gap: 12px; padding: 0 14px; color: var(--on-surface-variant); font-weight: 500; }
+  .nav.on { background: var(--primary-container); color: var(--on-primary-container); font-weight: 600; }
+  .content { flex: 1; padding: 0 28px; overflow: hidden; }
+  .content .titlebar { padding: 0; }
+  .content h1 { font-size: var(--fs-headline); font-weight: 700; margin: 6px 0 2px; }
+  .content .sub { color: var(--on-surface-variant); margin-bottom: 6px; }
+  .swatches { display: flex; gap: 10px; }
+  .swatches i { width: 22px; height: 22px; border-radius: 50%; display: block; }
+  .swatches i.on { box-shadow: 0 0 0 2px var(--surface-2), 0 0 0 4px var(--on-surface); }
+
+  /* 뒤쪽 터미널 */
+  .term { left: 48px; top: 72px; width: 560px; height: 420px; background: #101116; }
+  .term pre { padding: 6px 16px; font: 13px/1.6 "DejaVu Sans Mono", monospace; color: #c9cbd6; }
+  .term pre b { color: var(--primary); font-weight: 500; }
+
+  /* 독 */
+  .dock { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); padding: 8px; border-radius: var(--r-lg); display: flex; gap: 8px; align-items: flex-end; box-shadow: var(--shadow-float); }
+  .dock .app { width: 52px; height: 52px; border-radius: 15px; display: flex; align-items: center; justify-content: center; position: relative; color: white; }
+  .dock .app svg { width: 26px; height: 26px; stroke-width: 2.2; }
+  .dock .app.running::after { content: ""; position: absolute; bottom: -7px; width: 12px; height: 3px; border-radius: 2px; background: var(--on-surface); opacity: 0.7; }
+  .dock .app.focused::after { width: 18px; background: var(--primary); opacity: 1; }
+  .dock .app.hovered { width: 60px; height: 60px; border-radius: 17px; }
+  .dock .tip { position: absolute; top: -38px; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 4px 10px; border-radius: var(--r-full); background: var(--material-strong); border: 1px solid var(--hairline); font-size: 12px; font-weight: 500; }
+  .dock .sep { width: 1px; height: 40px; background: var(--hairline); margin: 0 4px 6px; align-self: center; }
+  .g1 { background: linear-gradient(160deg, #3a3d4a, #1d1e25); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.1); }
+  .g2 { background: linear-gradient(160deg, #6f8cff, #4256d6); }
+  .g3 { background: linear-gradient(160deg, #ff9d6c, #e8604c); }
+  .g4 { background: linear-gradient(160deg, #66d4b4, #2a9d8f); }
+  .g5 { background: linear-gradient(160deg, #b48cff, #7a52e0); }
+  .g6 { background: linear-gradient(160deg, #8d8e99, #55565f); }
+</style>
+</head>
+<body>
+
+<!-- 상단바 -->
+<div class="panel material">
+  <div class="item"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></svg></div>
+  <div class="item app">설정</div>
+  <div class="item">파일</div>
+  <div class="item open">편집</div>
+  <div class="item">보기</div>
+  <div class="item">창</div>
+  <div class="item">도움말</div>
+  <div class="spacer"></div>
+  <div class="pill">
+    <svg viewBox="0 0 20 16" width="17" height="14" stroke-linecap="round"><path d="M6.9 11.4 A4.4 4.4 0 0 1 13.1 11.4" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M4.2 8.7 A8.2 8.2 0 0 1 15.8 8.7" fill="none" stroke="currentColor" stroke-width="2.3"/><path d="M1.5 6 A12 12 0 0 1 18.5 6" fill="none" stroke="currentColor" stroke-opacity="0.3" stroke-width="2.3"/><circle cx="10" cy="14.2" r="1.7" fill="currentColor"/></svg>
+    <span style="display:flex;align-items:center;gap:5px"><svg viewBox="0 0 27 17" width="25" height="16"><rect x="1" y="2.5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.6"/><rect x="24.3" y="6.3" width="1.9" height="4.4" rx="0.95" fill="currentColor" fill-opacity="0.45"/><rect x="3" y="4.5" width="14.8" height="8" rx="2.2" fill="currentColor"/></svg>82%</span>
+  </div>
+  <div class="item" style="font-weight:500">12월 9일 (수) 오후 3:24</div>
+</div>
+
+<!-- 열린 메뉴 -->
+<div class="menu" style="left: 112px; top: 36px; z-index: 10;">
+  <div class="item">실행 취소<kbd>⌘Z</kbd></div>
+  <div class="item disabled">다시 실행<kbd>⇧⌘Z</kbd></div>
+  <hr>
+  <div class="item">잘라내기<kbd>⌘X</kbd></div>
+  <div class="item hover">복사하기<kbd>⌘C</kbd></div>
+  <div class="item">붙여넣기<kbd>⌘V</kbd></div>
+  <hr>
+  <div class="item">모두 선택<kbd>⌘A</kbd></div>
+</div>
+
+<!-- 뒤 창: 터미널 (비활성) -->
+<div class="window term">
+  <div class="titlebar inactive"><div class="lights"><i></i><i></i><i></i></div><div class="title">터미널</div></div>
+  <pre><b>seon@desktop</b> ~/seonOS $ cargo run -p seon-compositor
+   Compiling seon-icons v0.1.0
+   Compiling seon-compositor v0.1.0
+    Finished `dev` profile in 4.21s
+<b>seon@desktop</b> ~/seonOS $ █</pre>
+</div>
+
+<!-- 앞 창: 설정 -->
+<div class="window settings">
+  <div class="sidebar">
+    <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div></div>
+    <div class="field"><svg class="icon" viewBox="0 0 24 24" style="width:15px"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>검색</div>
+    <div class="nav on"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg>모양</div>
+    <div class="nav"><svg class="icon" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 9h17"/></svg>창</div>
+    <div class="nav"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M9 20h6M12 16.5V20"/></svg>디스플레이</div>
+    <div class="nav"><svg class="icon" viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0M8 15.5a5.5 5.5 0 0 1 8 0"/><circle cx="12" cy="18.5" r="1" fill="currentColor"/></svg>네트워크</div>
+    <div class="nav"><svg class="icon" viewBox="0 0 24 24"><path d="M6 9.5V9a6 6 0 0 1 12 0v.5l1.5 5h-15z"/><path d="M10 18a2 2 0 0 0 4 0"/></svg>알림</div>
+    <div class="nav"><svg class="icon" viewBox="0 0 24 24"><rect x="3.5" y="7" width="17" height="10" rx="3"/><path d="M7 12h.01M11 12h.01M15 12h2"/></svg>키보드</div>
+  </div>
+  <div class="content">
+    <div class="titlebar"><div class="title" style="left:-220px">모양</div></div>
+    <h1>모양</h1>
+    <div class="sub">테마, 강조 색, 반투명 효과</div>
+
+    <div class="section-title">테마</div>
+    <div class="card">
+      <div class="row"><div class="label"><b>색 모드</b></div>
+        <div class="segmented"><span class="on">어둡게</span><span>밝게</span><span>자동</span></div></div>
+      <div class="row"><div class="label"><b>강조 색</b><small>배경화면에서 뽑거나 직접 고르기</small></div>
+        <div class="swatches"><i class="on" style="background:#b4c0ff"></i><i style="background:#7fd4c1"></i><i style="background:#ffb4a8"></i><i style="background:#e8c06a"></i><i style="background:#d3b4ff"></i><i style="background:conic-gradient(#ff8a80,#ffd180,#a7ffeb,#82b1ff,#ea80fc,#ff8a80)"></i></div></div>
+    </div>
+
+    <div class="section-title">효과</div>
+    <div class="card">
+      <div class="row"><div class="label"><b>반투명 블러</b><small>상단바·독·메뉴 뒤를 흐리게</small></div><div class="switch on"></div></div>
+      <div class="row"><div class="label"><b>투명도</b></div>
+        <div class="slider"><div class="track"></div><div class="fill" style="width:58%"></div><div class="thumb" style="left:calc(58% + 3px)"></div></div></div>
+      <div class="row"><div class="label"><b>애니메이션</b><small>페이드, 확대 같은 움직임</small></div><div class="switch on"></div></div>
+      <div class="row"><div class="label"><b>동작 줄이기</b></div><div class="switch"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 독 -->
+<div class="dock material">
+  <div class="app g1 running"><svg class="icon" viewBox="0 0 24 24"><path d="M6 8l4 4-4 4M12 17h6"/></svg></div>
+  <div class="app g2"><svg class="icon" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg></div>
+  <div class="app g3 hovered"><div class="tip">브라우저</div><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5z"/></svg></div>
+  <div class="app g4"><svg class="icon" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></div>
+  <div class="app g5"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M4 15l4.5-4.5 4 4 2.5-2.5 5 5"/><circle cx="15.5" cy="8.5" r="1.5"/></svg></div>
+  <div class="sep"></div>
+  <div class="app g6 running focused"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg></div>
+</div>
+
+</body>
+</html>

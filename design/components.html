@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<!-- 컴포넌트 시트: 어두운/밝은 테마 나란히. 색/모서리는 tokens.css, 모양은 components.css -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  body { width: 1440px; display: flex; }
+  .theme { flex: 1; background: var(--surface); color: var(--on-surface); padding: 32px 40px 40px; }
+  h2 { font-size: var(--fs-headline); font-weight: 700; margin-bottom: 4px; }
+  .desc { color: var(--on-surface-variant); margin-bottom: 8px; }
+  h3 { font-size: 12px; font-weight: 600; color: var(--on-surface-variant); margin: 22px 0 10px; letter-spacing: 0.02em; }
+  .line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .sw { width: 92px; align-self: flex-start; }
+  .sw i { display: block; height: 44px; border-radius: var(--r-sm); border: 1px solid var(--hairline); }
+  .sw span { font-size: var(--fs-caption); color: var(--on-surface-variant); display: block; margin-top: 4px; }
+  .radius i { display: block; width: 56px; height: 40px; background: var(--primary-container); }
+  .radius span { font-size: var(--fs-caption); color: var(--on-surface-variant); display: block; margin-top: 4px; text-align: center; }
+  .type div { margin-bottom: 4px; }
+  .mini-window { position: relative; width: 100%; height: 120px; }
+  .mini-window .window { inset: 0; }
+  .mini-window .body { flex: 1; padding: 4px 16px; color: var(--on-surface-variant); }
+  .menu.static { position: relative; }
+  .wallpaper { padding: 14px; border-radius: var(--r-lg); background: linear-gradient(135deg, #5b63c9, #2c8a95 60%, #8a4d96); display: flex; gap: 16px; align-items: flex-start; }
+</style>
+</head>
+<body>
+<script>
+// 같은 내용을 어두운/밝은 테마로 두 번 그린다
+const sheet = (theme, name) => `
+<div class="theme" data-theme="${theme}">
+  <h2>${name}</h2>
+  <div class="desc">macOS 재질과 크기 · Material 3 색 체계와 모양</div>
+
+  <h3>색 (시드: 인디고)</h3>
+  <div class="line">
+    ${[['--primary','primary'],['--primary-container','primary container'],['--secondary-container','secondary container'],['--surface','surface'],['--surface-2','surface 2'],['--surface-4','surface 4']]
+      .map(([v,n]) => `<div class="sw"><i style="background:var(${v})"></i><span>${n}</span></div>`).join('')}
+  </div>
+
+  <h3>버튼 — 알약 모양, 높이 32</h3>
+  <div class="line">
+    <button class="btn filled">저장</button>
+    <button class="btn tonal">미리보기</button>
+    <button class="btn outlined">취소</button>
+    <button class="btn text">더 알아보기</button>
+    <button class="btn filled hover">호버</button>
+  </div>
+
+  <h3>선택 — 세그먼트 · 스위치 · 칩</h3>
+  <div class="line">
+    <div class="segmented"><span class="on">왼쪽 (macOS)</span><span>오른쪽 (Windows)</span></div>
+    <div class="switch on"></div><div class="switch"></div>
+    <span class="chip on">✓ 블러</span><span class="chip">애니메이션</span>
+  </div>
+
+  <h3>입력 · 슬라이더</h3>
+  <div class="line">
+    <div class="field" style="width:220px">검색</div>
+    <div class="field focus" style="width:220px">seonOS|</div>
+    <div class="slider"><div class="track"></div><div class="fill" style="width:40%"></div><div class="thumb" style="left:calc(40% + 3px)"></div></div>
+  </div>
+
+  <h3>목록 카드</h3>
+  <div class="card">
+    <div class="row"><div class="label"><b>반투명 블러</b><small>상단바·독·메뉴 뒤를 흐리게</small></div><div class="switch on"></div></div>
+    <div class="row"><div class="label"><b>화면 배율</b></div><div class="segmented"><span>100%</span><span class="on">125%</span><span>150%</span><span>200%</span></div></div>
+  </div>
+
+  <h3>창 (활성 / 비활성)</h3>
+  <div class="line" style="flex-wrap:nowrap">
+    <div class="mini-window"><div class="window"><div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><div class="title">문서.txt</div></div><div class="body">모서리 14 · 타이틀바 40 · 얇은 테두리</div></div></div>
+    <div class="mini-window"><div class="window"><div class="titlebar inactive"><div class="lights"><i></i><i></i><i></i></div><div class="title">터미널</div></div><div class="body">비활성: 신호등 회색, 제목 흐리게</div></div></div>
+  </div>
+
+  <h3>반투명 재질 — 메뉴 (배경 위)</h3>
+  <div class="wallpaper">
+    <div class="menu static">
+      <div class="item">새 창<kbd>⌘N</kbd></div>
+      <div class="item hover">열기…<kbd>⌘O</kbd></div>
+      <hr>
+      <div class="item disabled">닫기<kbd>⌘W</kbd></div>
+    </div>
+    <div class="material" style="border-radius:var(--r-full);padding:6px 14px;font-weight:600">상단바 재질</div>
+  </div>
+
+  <h3>모서리</h3>
+  <div class="line radius">
+    ${[['xs','6'],['sm','10'],['md','14'],['lg','20'],['xl','28'],['full','∞']].map(([k,v]) => `<div><i style="border-radius:var(--r-${k})"></i><span>${k} ${v}</span></div>`).join('')}
+  </div>
+
+  <h3>글자</h3>
+  <div class="type">
+    <div style="font-size:var(--fs-display);font-weight:700">Display 34</div>
+    <div style="font-size:var(--fs-headline);font-weight:700">Headline 22 — 설정</div>
+    <div style="font-size:var(--fs-title);font-weight:600">Title 15 — 반투명 블러</div>
+    <div style="font-size:var(--fs-body)">Body 13 — 상단바·독·런처 뒤를 흐리게 합니다.</div>
+    <div style="font-size:var(--fs-caption);color:var(--on-surface-variant)">Caption 11 — 1초 안에 반영</div>
+  </div>
+</div>`;
+document.body.innerHTML = sheet('dark', '어두운 테마') + sheet('light', '밝은 테마');
+</script>
+</body>
+</html>

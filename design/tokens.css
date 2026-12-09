@@ -1,0 +1,92 @@
+/* seonOS 디자인 토큰 — 색·모서리·글꼴·그림자를 여기서만 바꾸면 모든 예제에 반영된다.
+ *
+ * 방향: macOS (반투명 재질, 얇은 테두리, 차분한 글자, 신호등 버튼)
+ *     + Material 3 (시드 색에서 나온 톤 팔레트, 알약 버튼, 큰 둥근 모서리, 상태 레이어)
+ */
+:root {
+  /* ── 시드 색 하나에서 나온 톤 (M3 tonal palette) ─────────────── */
+  --primary: #b4c0ff;            /* 강조 (버튼, 켜진 스위치, 선택) */
+  --on-primary: #1b2a6b;
+  --primary-container: #33428a;  /* 은은한 강조 배경 (선택된 항목, tonal 버튼) */
+  --on-primary-container: #dde1ff;
+  --secondary-container: #3d3f55;
+  --on-secondary-container: #e0e0f9;
+
+  /* ── 표면 (어두울수록 뒤, 밝을수록 앞) ────────────────────────── */
+  --surface: #121318;
+  --surface-1: #1a1b21;
+  --surface-2: #1f2027;
+  --surface-3: #292a32;
+  --surface-4: #34353d;
+  --on-surface: #e4e2ea;
+  --on-surface-variant: #a9aab6;
+  --outline: #8d8e99;
+  --hairline: rgba(255, 255, 255, 0.08);   /* macOS 식 얇은 테두리 */
+
+  /* ── 반투명 재질 (패널·독·메뉴·런처) ─────────────────────────── */
+  --material: rgba(30, 31, 40, 0.58);
+  --material-strong: rgba(36, 37, 46, 0.78);
+  --blur: blur(28px) saturate(1.7);
+
+  /* ── 상태 레이어 (M3): 호버/누름 시 위에 덮는 색 ─────────────── */
+  --hover: rgba(228, 226, 234, 0.08);
+  --pressed: rgba(228, 226, 234, 0.12);
+
+  /* ── 신호등 (macOS) ──────────────────────────────────────────── */
+  --close: #ff5f57;
+  --minimize: #febc2e;
+  --maximize: #28c840;
+
+  /* ── 모서리: macOS(작음) 와 M3(큼) 사이 ──────────────────────── */
+  --r-xs: 6px;    /* 체크박스, 작은 배지 */
+  --r-sm: 10px;   /* 메뉴 항목, 입력창 */
+  --r-md: 14px;   /* 창, 메뉴 */
+  --r-lg: 20px;   /* 카드, 독 */
+  --r-xl: 28px;   /* 런처, 다이얼로그 */
+  --r-full: 999px;/* 버튼, 칩, 스위치 (M3 알약) */
+
+  /* ── 그림자 ──────────────────────────────────────────────────── */
+  --shadow-window: 0 24px 60px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.35);
+
+  /* ── 글꼴: 본문은 macOS 크기(13), 제목은 M3 처럼 또렷하게 ───── */
+  --font: "Inter", "Noto Sans CJK KR", sans-serif;
+  --fs-caption: 11px;
+  --fs-body: 13px;
+  --fs-title: 15px;
+  --fs-headline: 22px;
+  --fs-display: 34px;
+
+  /* ── 움직임 (anim/ 의 프리셋과 같은 값) ─────────────────────── */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --dur-micro: 120ms;
+  --dur-open: 220ms;
+}
+
+/* 밝은 테마: 같은 이름, 다른 값 */
+[data-theme="light"] {
+  --primary: #4656a8;
+  --on-primary: #ffffff;
+  --primary-container: #dde1ff;
+  --on-primary-container: #001257;
+  --secondary-container: #e0e0f9;
+  --on-secondary-container: #191a2c;
+  --surface: #f6f5fb;
+  --surface-1: #f0eff5;
+  --surface-2: #eae9f0;
+  --surface-3: #e4e3ea;
+  --surface-4: #dedde4;
+  --on-surface: #1b1b21;
+  --on-surface-variant: #5d5e69;
+  --outline: #767680;
+  --hairline: rgba(0, 0, 0, 0.08);
+  --material: rgba(246, 245, 251, 0.62);
+  --material-strong: rgba(250, 249, 255, 0.82);
+  --hover: rgba(27, 27, 33, 0.06);
+  --pressed: rgba(27, 27, 33, 0.1);
+  --shadow-window: 0 24px 60px rgba(30, 30, 60, 0.22), 0 2px 8px rgba(30, 30, 60, 0.12);
+  --shadow-float: 0 12px 32px rgba(30, 30, 60, 0.18);
+}
+
+* { box-sizing: border-box; margin: 0; }
+body { font-family: var(--font); font-size: var(--fs-body); color: var(--on-surface); -webkit-font-smoothing: antialiased; }
