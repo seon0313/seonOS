@@ -27,7 +27,7 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Resu
     state.space.map_output(&output, (0, 0));
 
     let mut damage_tracker = OutputDamageTracker::from_output(&output);
-    let mut blur = render::Blur::new(backend.renderer());
+    let mut effects = render::Effects::new(backend.renderer());
 
     event_loop.handle().insert_source(winit, move |event, _, state| match event {
         WinitEvent::Resized { size, .. } => {
@@ -39,7 +39,7 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Resu
             let size = backend.window_size();
             {
                 let (renderer, mut fb) = backend.bind().unwrap();
-                render::render(renderer, &mut fb, &mut damage_tracker, &mut blur, state, &output);
+                render::render(renderer, &mut fb, &mut damage_tracker, &mut effects, state, &output);
             }
             backend.submit(Some(&[Rectangle::from_size(size)])).unwrap();
 

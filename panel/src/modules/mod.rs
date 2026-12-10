@@ -30,7 +30,12 @@ pub fn left() -> Vec<Box<dyn Module>> {
     vec![Box::new(logo::Logo), Box::new(app_name::AppName::default()), Box::new(app_menu::AppMenu::default())]
 }
 
-/// 오른쪽, 왼→오 순서 (시계가 맨 오른쪽)
+/// 오른쪽 상태 묶음 (한 알약 안), 왼→오 순서
+pub fn status() -> Vec<Box<dyn Module>> {
+    vec![Box::new(wifi::Wifi::default()), Box::new(battery::Battery::default())]
+}
+
+/// 맨 오른쪽, 왼→오 순서
 pub fn right() -> Vec<Box<dyn Module>> {
-    vec![Box::new(wifi::Wifi::default()), Box::new(battery::Battery::default()), Box::new(clock::Clock::default())]
+    vec![Box::new(clock::Clock::default())]
 }

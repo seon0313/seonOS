@@ -1,5 +1,5 @@
 //! 설정 섹션. 새 섹션 = 파일 하나 + ALL 에 한 줄.
-//! 섹션은 현재 설정을 받아 행(ui::setting_row)들을 돌려주고, 바뀌면 Message::Changed(새 설정)을 보낸다.
+//! 섹션은 현재 설정을 받아 묶음(제목 + seon_ui::row 행들)을 돌려주고, 바뀌면 Message::Changed(새 설정)을 보낸다.
 
 mod appearance;
 mod display;
@@ -10,11 +10,14 @@ use seon_config::Settings;
 
 use crate::Message;
 
+/// 카드 하나: 제목 + 행들
+pub type Group = (&'static str, Vec<Element<'static, Message>>);
+
 pub struct Section {
     pub name: &'static str,
     /// 왼쪽 목록 아이콘 (SVG, 선 색은 앱이 칠함)
     pub icon: &'static str,
-    pub view: fn(&Settings) -> Vec<Element<'static, Message>>,
+    pub view: fn(&Settings) -> Vec<Group>,
 }
 
 pub const ALL: &[Section] = &[

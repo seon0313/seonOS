@@ -28,7 +28,7 @@ use smithay::{
 use super::{layout, Button, Hit, TITLE_H};
 use crate::Seon;
 
-use seon_theme::{color, window::{LIGHT, RADIUS}};
+use seon_theme::{color, window::{LIGHT, RADIUS}, Mode};
 
 /// 이 값이 같으면 다시 그리지 않는다
 #[derive(Clone, PartialEq)]
@@ -39,6 +39,7 @@ struct Look {
     focused: bool,
     hover: Option<Hit>,
     side: ButtonSide,
+    mode: Mode,
 }
 
 type Cache = RefCell<Option<(Look, MemoryRenderBuffer)>>;
@@ -59,6 +60,7 @@ pub fn titlebar(
         focused: state.seat.get_keyboard()?.current_focus().as_ref() == Some(&surface),
         hover: state.deco_hover.as_ref().filter(|(w, _)| w == window).map(|(_, h)| *h),
         side: state.settings.buttons,
+        mode: state.settings.mode,
     };
 
     window.user_data().insert_if_missing(Cache::default);
@@ -77,8 +79,10 @@ pub fn titlebar(
 
 fn svg(l: &Look) -> String {
     let (w, h) = (l.width as f64, TITLE_H as f64);
-    let bg = if l.focused { color::SURFACE_2 } else { color::SURFACE_1 }.css();
-    let fg = if l.focused { color::ON_SURFACE } else { color::ON_SURFACE_VARIANT }.css();
+    let p = l.mode.palette();
+    // 창 본문과 같은 색 (`.window` 배경) — 포커스는 제목 색과 신호등으로 구분
+    let bg = p.surface_1.css();
+    let fg = if l.focused { p.on_surface } else { p.on_surface_variant }.css();
     let buttons: String = layout(l.side, l.width).iter().map(|&(b, x, bw)| button(l, b, x as f64, bw as f64, &fg)).collect();
     // 제목은 버튼과 겹치지 않을 만큼만
     let max_chars = ((w - 170.0) / 7.5).max(0.0) as usize;
@@ -111,7 +115,7 @@ fn button(l: &Look, b: Button, x: f64, bw: f64, fg: &str) -> String {
         ButtonSide::Left => {
             let group_hover = matches!(l.hover, Some(Hit::Button(_)));
             let color = match b {
-                _ if !l.focused && !group_hover => color::SURFACE_4,
+                _ if !l.focused && !group_hover => l.mode.palette().surface_4,
                 Button::Close => color::CLOSE,
                 Button::Minimize => color::MINIMIZE,
                 Button::Maximize => color::MAXIMIZE,
@@ -123,8 +127,8 @@ fn button(l: &Look, b: Button, x: f64, bw: f64, fg: &str) -> String {
         ButtonSide::Right => {
             let hovered = l.hover == Some(Hit::Button(b));
             let (hover_bg, color) = match b {
-                Button::Close if hovered => ("#e81123", "white"),
-                _ => ("rgba(228,226,234,0.1)", fg),
+                Button::Close if hovered => ("#e81123".to_string(), "white"),
+                _ => (l.mode.palette().hover.css(), fg),
             };
             let bg = if hovered { format!(r#"<rect x="{x}" width="{bw}" height="{}" fill="{hover_bg}"/>"#, TITLE_H) } else { String::new() };
             bg + &glyph(shape, cx, cy, 9.0, color)

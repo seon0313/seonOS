@@ -1,54 +1,91 @@
 //! 화면 그리기. 백엔드(winit, 나중에 udev)는 프레임마다 `render` 만 호출하면 된다.
 //!
-//! 그리는 순서 (앞 → 뒤): Overlay 레이어 → Top 레이어(+블러) → 창(+타이틀바) → Bottom → Background
+//! 그리는 순서 (앞 → 뒤): Overlay 레이어 → Top 레이어(+블러) → 창(+타이틀바, 둥근 모서리, 그림자) → Bottom → Background → 바탕화면
+//!
+//!   blur.rs      - 반투명 바 뒤 블러
+//!   wallpaper.rs - 바탕화면 그라데이션
+//!   shadow.rs    - 창 그림자 + 테두리
+//!   rounded.rs   - 창 본문 둥근 모서리
 
 mod blur;
+mod rounded;
+mod shadow;
+mod wallpaper;
 
 use smithay::{
     backend::renderer::{
         damage::OutputDamageTracker,
         element::{memory::MemoryRenderBufferRenderElement, surface::WaylandSurfaceRenderElement, AsRenderElements},
-        gles::{element::TextureShaderElement, GlesRenderer, GlesTarget},
+        element::{Element, Id},
+        gles::{
+            element::{PixelShaderElement, TextureShaderElement},
+            GlesPixelProgram, GlesRenderer, GlesTarget, GlesTexProgram,
+        },
     },
     desktop::{layer_map_for_output, LayerSurface},
     output::Output,
     render_elements,
-    utils::{Physical, Point, Scale},
+    utils::{Physical, Point, Rectangle, Scale},
     wayland::shell::wlr_layer::Layer,
 };
 
-pub use blur::Blur;
+use blur::Blur;
+use rounded::Rounded;
+use wallpaper::Wallpaper;
 
 use crate::{decorations, Seon};
 
-/// 바탕화면 색 (seon-theme). TODO: 배경화면은 Background 레이어 클라이언트로
-pub const BG_COLOR: [f32; 4] = {
-    let c = seon_theme::color::DESKTOP;
-    [c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0, 1.0]
-};
+/// 바탕화면 셰이더 뒤 (보일 일 없음)
+pub const BG_COLOR: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 render_elements! {
     pub Elem<=GlesRenderer>;
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
+    Rounded=Rounded,
     Blur=TextureShaderElement,
+    Shader=PixelShaderElement,
     Titlebar=MemoryRenderBufferRenderElement<GlesRenderer>,
+}
+
+/// 셰이더와 캐시 (백엔드가 하나 만들어 두고 매 프레임 넘긴다)
+pub struct Effects {
+    blur: Blur,
+    scene: Scene,
+}
+
+/// 블러 재료(아래 장면)를 그릴 때도 쓰는 것들
+struct Scene {
+    wallpaper: Option<PixelShaderElement>,
+    wallpapers: Wallpaper,
+    shadow: GlesPixelProgram,
+    rounded: GlesTexProgram,
+}
+
+impl Effects {
+    pub fn new(renderer: &mut GlesRenderer) -> Self {
+        let scene = Scene { wallpaper: None, wallpapers: Wallpaper::new(renderer), shadow: shadow::program(renderer), rounded: rounded::program(renderer) };
+        Self { blur: Blur::new(renderer), scene }
+    }
 }
 
 pub fn render(
     renderer: &mut GlesRenderer,
     fb: &mut GlesTarget<'_>,
     damage: &mut OutputDamageTracker,
-    blur: &mut Blur,
+    fx: &mut Effects,
     state: &Seon,
     output: &Output,
 ) {
     let scale = Scale::from(output.current_scale().fractional_scale());
     let top = layers(output, &[Layer::Overlay, Layer::Top]);
+    let area = Rectangle::from_size(output_size(output));
+    fx.scene.wallpaper = Some(fx.scene.wallpapers.element(state.settings.mode, area));
 
     // 블러가 필요한 레이어가 있으면, 그 아래 장면을 흐린 텍스처로 준비
     let blur_on = state.settings.blur && top.iter().any(|l| blur::target(l).is_some());
+    let (blur, scene) = (&mut fx.blur, &fx.scene);
     if blur_on {
-        blur.capture(renderer, output, |r, s| below(r, state, output, s));
+        blur.capture(renderer, output, |r, s| below(r, scene, state, output, s));
     }
 
     let mut elems: Vec<Elem> = vec![];
@@ -57,30 +94,65 @@ pub fn render(
         if blur_on {
             elems.extend(blur.patch(renderer, output, layer).map(Elem::from));
         }
+        elems.extend(float_shadow(scene, state, output, layer).map(Elem::from));
     }
-    elems.extend(below(renderer, state, output, scale));
+    elems.extend(below(renderer, scene, state, output, scale));
 
     if let Err(e) = damage.render_output(renderer, fb, 0, &elems, BG_COLOR) {
         tracing::warn!("render failed: {e:?}");
     }
 }
 
-/// 창(+타이틀바) + Bottom/Background 레이어 (블러의 재료이기도 함)
-fn below(renderer: &mut GlesRenderer, state: &Seon, output: &Output, scale: Scale<f64>) -> Vec<Elem> {
+/// 창(+타이틀바) + Bottom/Background 레이어 + 바탕화면 (블러의 재료이기도 함)
+fn below(renderer: &mut GlesRenderer, scene: &Scene, state: &Seon, output: &Output, scale: Scale<f64>) -> Vec<Elem> {
     let mut elems: Vec<Elem> = vec![];
     // 앞(위) 창부터
     for window in state.space.elements().rev() {
         let Some(geo) = state.space.element_geometry(window) else { continue };
         let loc = (geo.loc - window.geometry().loc).to_physical_precise_round(scale);
-        elems.extend(window.render_elements::<WaylandSurfaceRenderElement<_>>(renderer, loc, scale, 1.0).into_iter().map(Elem::from));
-        if decorations::is_decorated(window) {
-            elems.extend(decorations::titlebar(renderer, state, window, geo, scale).map(Elem::from));
+        let surfaces = window.render_elements::<WaylandSurfaceRenderElement<_>>(renderer, loc, scale, 1.0);
+        // 스스로 그리는 창(CSD)은 모서리·그림자도 앱이 그린다
+        if !decorations::is_decorated(window) {
+            elems.extend(surfaces.into_iter().map(Elem::from));
+            continue;
         }
+        let title = decorations::TITLE_H;
+        let frame = Rectangle::new(geo.loc - Point::from((0, title)), (geo.size.w, geo.size.h + title).into());
+        let main = Id::from_wayland_resource(window.toplevel().unwrap().wl_surface());
+        for s in surfaces {
+            // 본문 표면만 둥글게 (팝업 등은 그대로)
+            elems.push(if *s.id() == main {
+                let radius = (seon_theme::window::RADIUS * scale.x) as f32;
+                Rounded { inner: s, program: scene.rounded.clone(), frame: frame.to_physical_precise_round(scale), radius }.into()
+            } else {
+                s.into()
+            });
+        }
+        elems.extend(decorations::titlebar(renderer, state, window, geo, scale).map(Elem::from));
+        let style = shadow::Style::window(state.settings.palette());
+        elems.push(shadow::element(&scene.shadow, window.user_data(), frame, style).into());
     }
     for layer in layers(output, &[Layer::Bottom, Layer::Background]) {
         elems.extend(layer_elems(renderer, output, &layer, scale).into_iter().map(Elem::from));
     }
+    elems.extend(scene.wallpaper.clone().map(Elem::from));
     elems
+}
+
+/// 떠 있는 레이어(독) 아래 그림자
+fn float_shadow(scene: &Scene, state: &Seon, output: &Output, layer: &LayerSurface) -> Option<PixelShaderElement> {
+    if layer.namespace() != "seon-dock" {
+        return None;
+    }
+    let geo = layer_map_for_output(output).layer_geometry(layer)?;
+    let style = shadow::Style::float(state.settings.palette(), seon_theme::dock::RADIUS);
+    Some(shadow::element(&scene.shadow, layer.user_data(), geo, style))
+}
+
+/// 출력의 논리 크기
+fn output_size(output: &Output) -> smithay::utils::Size<i32, smithay::utils::Logical> {
+    let mode = output.current_mode().map_or((1, 1).into(), |m| m.size);
+    mode.to_f64().to_logical(output.current_scale().fractional_scale()).to_i32_round()
 }
 
 fn layers(output: &Output, kinds: &[Layer]) -> Vec<LayerSurface> {

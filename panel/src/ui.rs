@@ -1,14 +1,17 @@
-//! 모듈이 그릴 때 쓰는 공용 도구. 글꼴·크기·페이드를 여기서 한 번에 적용해서
-//! 모든 모듈이 같은 모양과 같은 애니메이션을 갖는다.
+//! 모듈이 그릴 때 쓰는 공용 도구. 글꼴·크기·색·페이드를 여기서 한 번에 적용해서
+//! 모든 모듈이 같은 모양과 같은 애니메이션을 갖는다. 색은 지금 모드의 팔레트.
 
 use std::time::{Duration, Instant};
 
-use iced::widget::{button, container, svg, text, Button, Container, Svg, Text};
+use iced::widget::{container, image, text, Container, Image, Text};
 use iced::{border, font, Color, Element};
 use seon_anim::{preset, Animation};
-use seon_theme::{color, radius};
+use seon_theme::{radius, Palette};
+use seon_ui::{color, over, Look, Surface};
 
 pub const TEXT_SIZE: f32 = 13.0;
+/// 항목 높이 (`.panel .item`)
+pub const ITEM: f32 = 24.0;
 /// 항목이 차례대로 나타나는 간격
 const STAGGER: Duration = Duration::from_millis(45);
 
@@ -17,6 +20,7 @@ pub struct Fx {
     pub changed: Instant,
     pub now: Instant,
     pub enabled: bool,
+    pub palette: &'static Palette,
 }
 
 impl Fx {
@@ -29,16 +33,17 @@ impl Fx {
     }
 
     pub fn text<'a>(&self, i: usize, s: impl text::IntoFragment<'a>) -> Text<'a> {
-        text(s).size(TEXT_SIZE).color(Color { a: self.alpha(i), ..color::ON_SURFACE.into() })
+        text(s).size(TEXT_SIZE).color(Color { a: self.alpha(i), ..color(self.palette.on_surface) })
     }
 
     pub fn bold<'a>(&self, i: usize, s: impl text::IntoFragment<'a>) -> Text<'a> {
         self.text(i, s).font(seon_theme::font::weight(font::Weight::Bold))
     }
 
-    /// SVG 아이콘 (높이 기준)
-    pub fn icon(&self, i: usize, svg_source: String, width: f32, height: f32) -> Svg<'static> {
-        svg(svg::Handle::from_memory(svg_source.into_bytes())).width(width).height(height).opacity(self.alpha(i))
+    /// SVG 아이콘 (흰 잉크는 지금 모드의 글자색으로 바뀐다)
+    pub fn icon(&self, i: usize, svg_source: String, width: f32, height: f32) -> Image<image::Handle> {
+        let c = self.palette.on_surface;
+        seon_ui::icon(&seon_icons::ink(&svg_source, (c.0, c.1, c.2)), width, height).opacity(self.alpha(i))
     }
 
     /// 페이드가 진행 중인가 (다음 프레임을 그려야 하나)
@@ -47,20 +52,26 @@ impl Fx {
     }
 }
 
-/// 패널 항목 공통 모양: 알약. 누를 수 있는 항목은 호버 때 살짝 밝아진다 (상태 레이어)
-pub fn pill<'a, M: Clone + 'a>(content: impl Into<Element<'a, M>>) -> Button<'a, M> {
-    button(content).padding([3, 10]).style(|_, status| button::Style {
-        background: match status {
-            button::Status::Hovered => Some(Color::from(color::HOVER).into()),
-            button::Status::Pressed => Some(Color::from(color::PRESSED).into()),
-            _ => None,
-        },
-        border: border::rounded(radius::FULL),
-        ..Default::default()
+/// 누를 수 있는 항목: 알약. 호버/누름 때 상태 레이어가 부드럽게 들어온다
+pub fn pill<'a, M: Clone + 'a>(content: impl Into<Element<'a, M>>) -> Surface<'a, M> {
+    seon_ui::surface(content, |p, s| {
+        let bg = over(over(Color::TRANSPARENT, p.hover, s.hover), p.pressed, s.press);
+        Look::new(bg, color(p.on_surface)).radius(radius::FULL)
     })
+    .padding([0, 10])
+    .height(ITEM)
 }
 
 /// 누를 수 없는 항목도 같은 여백 (줄이 맞도록)
 pub fn pad<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<'a, M> {
-    container(content).padding([3, 6])
+    container(content).padding([0, 6]).center_y(ITEM)
+}
+
+/// 상태 묶음 (와이파이·배터리): 늘 옅은 배경이 깔린 알약 (`.panel .pill`)
+pub fn group<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<'a, M> {
+    container(content).padding([0, 4]).center_y(ITEM).style(|t| container::Style {
+        background: Some(color(seon_ui::palette(t).hover).into()),
+        border: border::rounded(radius::FULL),
+        ..Default::default()
+    })
 }

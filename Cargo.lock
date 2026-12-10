@@ -3692,6 +3692,9 @@ dependencies = [
 [[package]]
 name = "seon-config"
 version = "0.1.0"
+dependencies = [
+ "seon-theme",
+]
 
 [[package]]
 name = "seon-dock"
@@ -3702,6 +3705,7 @@ dependencies = [
  "iced_layershell",
  "seon-config",
  "seon-theme",
+ "seon-ui",
 ]
 
 [[package]]
@@ -3724,6 +3728,7 @@ dependencies = [
  "seon-icons",
  "seon-ipc",
  "seon-theme",
+ "seon-ui",
  "tokio",
  "zbus",
 ]
@@ -3735,6 +3740,7 @@ dependencies = [
  "iced",
  "seon-config",
  "seon-theme",
+ "seon-ui",
 ]
 
 [[package]]
@@ -3742,6 +3748,16 @@ name = "seon-theme"
 version = "0.1.0"
 dependencies = [
  "iced",
+]
+
+[[package]]
+name = "seon-ui"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "resvg",
+ "seon-anim",
+ "seon-theme",
 ]
 
 [[package]]

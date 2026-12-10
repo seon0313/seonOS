@@ -14,3 +14,4 @@ seon-anim = { path = "../anim" }
 seon-icons = { path = "../icons" }
 seon-theme = { path = "../theme", features = ["iced"] }
 seon-config = { path = "../config" }
+seon-ui = { path = "../ui" }

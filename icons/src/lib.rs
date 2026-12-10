@@ -2,15 +2,22 @@
 //!   - 선 끝·모서리 둥글게 (stroke-linecap/linejoin = round)
 //!   - 선 두께는 STROKE 기준 (작은 글리프는 GLYPH_STROKE)
 //!   - 꺼진/비활성 부분은 같은 색의 낮은 불투명도 (DIM)
+//!   - 잉크는 흰색으로 그려지고, 밝은 모드에서는 `ink` 로 글자색으로 바꾼다
 //! 상태(신호 세기, 잔량 ...)는 SVG 를 코드로 만들어서 반영한다.
 
 pub const STROKE: f64 = 2.3;
 pub const GLYPH_STROKE: f64 = 1.5;
-pub const ON: &str = "white";
+/// 잉크(글자색) 자리. 앱이 `ink` 로 모드에 맞는 색으로 바꾼다 (어두우면 흰색, 밝으면 검정)
+pub const ON: &str = "rgb(255,255,255)";
 pub const DIM: &str = "rgba(255,255,255,0.3)";
 const OUTLINE: &str = "rgba(255,255,255,0.45)";
 const GREEN: &str = "#34c759";
 const RED: &str = "#ff3b30";
+
+/// 흰 잉크(ON/DIM/OUTLINE)를 다른 색으로. 초록·빨강·번개 같은 고정 색은 그대로
+pub fn ink(svg: &str, (r, g, b): (u8, u8, u8)) -> String {
+    svg.replace("255,255,255", &format!("{r},{g},{b}"))
+}
 
 fn svg(w: f64, h: f64, body: &str) -> String {
     format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" stroke-linecap="round" stroke-linejoin="round">{body}</svg>"#)
@@ -51,7 +58,7 @@ fn bolt(cx: f64, cy: f64) -> String {
     let d: Vec<String> = pts.iter().map(|(x, y)| format!("{} {}", cx + x, cy + y)).collect();
     let d = format!("M{}Z", d.join(" L"));
     format!(
-        r#"<path d="{d}" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="2"/><path d="{d}" fill="{ON}" stroke="{ON}" stroke-width="0.7"/>"#
+        r#"<path d="{d}" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="2"/><path d="{d}" fill="white" stroke="white" stroke-width="0.7"/>"#
     )
 }
 

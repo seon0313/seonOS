@@ -17,6 +17,7 @@ use smithay::{
 
 use super::{Elem, BG_COLOR};
 
+
 /// 블러를 받을 레이어와 모양. 레이어 앱 쪽 배경 모양과 맞춘다 (seon-theme)
 pub struct Target {
     namespace: &'static str,

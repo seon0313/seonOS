@@ -1,13 +1,13 @@
 //! 설정 앱. 왼쪽 = 섹션 목록, 오른쪽 = 고른 섹션. 섹션 하나 = sections/ 의 파일 하나.
-//! 값을 바꾸면 바로 저장 → 컴포지터·패널·독이 1초 안에 반영.
+//! 값을 바꾸면 바로 저장 → 컴포지터·패널·독이 1초 안에 반영. 색 모드도 이 앱에 바로 반영된다.
 
 mod sections;
 mod ui;
 
-use iced::widget::{column, container, row, scrollable, text};
-use iced::{Element, Length, Theme};
+use iced::widget::{column, container, row, scrollable};
+use iced::{Element, Length};
 use seon_config::Settings;
-use seon_theme::{color, font};
+use seon_theme::font;
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -23,9 +23,11 @@ struct App {
 }
 
 fn main() -> iced::Result {
-    let mut app = iced::application(|| App { settings: Settings::load(), page: 0 }, update, view)
+    let settings = Settings::load();
+    seon_ui::motion::set_enabled(settings.animations);
+    let mut app = iced::application(move || App { settings: settings.clone(), page: 0 }, update, view)
         .title("설정")
-        .theme(|_: &App| ui::theme())
+        .theme(|a: &App| seon_ui::theme(a.settings.mode))
         .window(iced::window::Settings {
             size: (820.0, 560.0).into(),
             platform_specific: iced::window::settings::PlatformSpecific { application_id: "seon-settings".into(), ..Default::default() },
@@ -41,6 +43,7 @@ fn main() -> iced::Result {
 fn update(app: &mut App, msg: Message) {
     match msg {
         Message::Changed(new) => {
+            seon_ui::motion::set_enabled(new.animations);
             app.settings = new;
             if let Err(e) = app.settings.save() {
                 eprintln!("설정 저장 실패: {e}");
@@ -50,19 +53,18 @@ fn update(app: &mut App, msg: Message) {
     }
 }
 
-fn view(app: &App) -> Element<'_, Message, Theme> {
+fn view(app: &App) -> Element<'_, Message> {
     let nav = sections::ALL.iter().enumerate().map(|(i, s)| ui::nav_item(s.icon, s.name, i == app.page, Message::Page(i)));
-    let sidebar = container(column(nav).spacing(2)).padding([12, 10]).width(220).height(Length::Fill).style(|_| ui::sidebar());
+    let sidebar = ui::sidebar(column(nav).spacing(2));
 
     let section = &sections::ALL[app.page];
-    let page = column![
-        text(section.name).size(font::HEADLINE).font(font::weight(iced::font::Weight::Bold)),
-        ui::card((section.view)(&app.settings)),
-    ]
-    .spacing(16);
+    let mut page = column![seon_ui::text::headline(section.name)].spacing(8);
+    for (title, rows) in (section.view)(&app.settings) {
+        page = page.push(container(seon_ui::section(title)).padding(iced::Padding::ZERO.top(10))).push(seon_ui::card(rows));
+    }
     let content = scrollable(container(page).padding([20, 28]).width(Length::Fill));
 
     container(row![sidebar, content])
-        .style(|_| container::Style { background: Some(iced::Color::from(color::SURFACE_1).into()), ..Default::default() })
+        .style(|t| container::Style { background: Some(seon_ui::color(seon_ui::palette(t).surface_1).into()), ..Default::default() })
         .into()
 }

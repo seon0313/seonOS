@@ -8,4 +8,5 @@ iced = { version = "0.14", features = ["svg", "image", "tokio"] }
 iced_layershell = "0.19"
 freedesktop-icons = "0.4"
 seon-config = { path = "../config" }
+seon-ui = { path = "../ui" }
 seon-theme = { path = "../theme", features = ["iced"] }

@@ -13,7 +13,7 @@ use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
 use iced_layershell::to_layer_message;
 use seon_config::Settings as Config;
-use seon_theme::{color, dock, radius, superellipse_rect};
+use seon_theme::{dock, radius, superellipse_rect};
 
 const MARGIN: i32 = 12; // 화면 아래와의 간격
 
@@ -43,8 +43,8 @@ fn main() -> Result<(), iced_layershell::Error> {
         update,
         view,
     )
-    .theme(Theme::Dark)
-    .style(|_, _| iced::theme::Style { background_color: Color::TRANSPARENT, text_color: color::ON_SURFACE.into() })
+    .theme(|d: &Dock| seon_ui::theme(d.config.mode))
+    .style(|d, _| iced::theme::Style { background_color: Color::TRANSPARENT, text_color: d.config.palette().on_surface.into() })
     .subscription(|_| iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick))
     .settings(Settings {
         layer_settings: LayerShellSettings {
@@ -79,19 +79,20 @@ fn view(dock: &Dock) -> Element<'_, Message, Theme> {
         button(icon(app, path.as_ref())).padding(0).style(button::text).on_press(Message::Launch(i)).into()
     });
     let icons = container(row(items).spacing(dock::GAP)).padding(dock::PADDING);
-    stack![background(dock.config.blur), icons].into()
+    stack![background(&dock.config), icons].into()
 }
 
-/// 반투명 바: 초타원 모양 + 얇은 테두리. 뒤 블러는 컴포지터가 같은 모양으로 그린다
-fn background(blur: bool) -> Element<'static, Message> {
+/// 반투명 바: 초타원 모양 + 얇은 테두리. 뒤 블러와 그림자는 컴포지터가 같은 모양으로 그린다
+fn background(config: &Config) -> Element<'static, Message> {
     let (w, h) = size();
-    let fill = if blur { color::MATERIAL } else { color::MATERIAL_SOLID };
+    let p = config.palette();
+    let fill = if config.blur { p.material } else { p.material_solid };
     // 테두리가 잘리지 않게 0.5px 안쪽
     let d = superellipse_rect(w - 1.0, h - 1.0, dock::RADIUS - 0.5, dock::CORNER);
     let source = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}"><path transform="translate(0.5 0.5)" d="{d}" fill="{}" stroke="{}" stroke-width="1"/></svg>"#,
         fill.css(),
-        color::HAIRLINE.css()
+        p.hairline.css()
     );
     svg(svg::Handle::from_memory(source.into_bytes())).width(Length::Fill).height(Length::Fill).into()
 }
@@ -100,12 +101,13 @@ fn background(blur: bool) -> Element<'static, Message> {
 fn icon<'a>(app: &App, path: Option<&PathBuf>) -> Element<'a, Message> {
     let size = dock::ICON;
     match path {
-        Some(p) if p.extension().is_some_and(|e| e == "svg") => svg(p.clone()).width(size).height(size).into(),
+        Some(p) if p.extension().is_some_and(|e| e == "svg") => seon_ui::icon(&std::fs::read_to_string(p).unwrap_or_default(), size, size).into(),
         Some(p) => image(p.clone()).width(size).height(size).into(),
-        None => container(text(app.name.chars().next().unwrap_or('?')).size(size * 0.42).color(color::ON_SECONDARY_CONTAINER))
+        None => container(text(app.name.chars().next().unwrap_or('?')).size(size * 0.42))
             .center(Length::Fixed(size))
-            .style(|_| container::Style {
-                background: Some(Color::from(color::SECONDARY_CONTAINER).into()),
+            .style(|t| container::Style {
+                background: Some(seon_ui::color(seon_ui::palette(t).secondary_container).into()),
+                text_color: Some(seon_ui::color(seon_ui::palette(t).on_secondary_container)),
                 border: border::rounded(radius::LG - 5.0),
                 ..Default::default()
             })

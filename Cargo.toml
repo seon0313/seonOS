@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["anim", "compositor", "config", "dock", "icons", "ipc", "panel", "settings", "theme"]
+members = ["anim", "compositor", "config", "dock", "icons", "ipc", "panel", "settings", "theme", "ui"]
 # 나중에 추가: "launcher" (Cmd+Space 검색창)
 #
 # 참고: Cargo.lock 에서 winit-core 를 0.31.0-beta.2 로 고정해둠.

@@ -1,0 +1,11 @@
+[package]
+name = "seon-ui"
+version = "0.1.0"
+edition = "2021"
+
+# seonOS UI 부품 (iced). design/components.css 와 똑같은 모양 + seon-anim 애니메이션
+[dependencies]
+iced = { version = "0.14", features = ["advanced", "svg", "image"] }
+seon-anim = { path = "../anim" }
+resvg = "0.45"
+seon-theme = { path = "../theme", features = ["iced"] }

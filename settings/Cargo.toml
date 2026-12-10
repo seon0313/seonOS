@@ -7,3 +7,4 @@ edition = "2021"
 iced = { version = "0.14", features = ["svg"] }
 seon-config = { path = "../config" }
 seon-theme = { path = "../theme", features = ["iced"] }
+seon-ui = { path = "../ui" }
