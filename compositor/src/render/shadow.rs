@@ -34,17 +34,19 @@ pub struct Style {
     pub radius: f32,
     pub shadows: [Shadow; 2],
     pub border: Rgba,
+    /// 전체 투명도 (나타나는 애니메이션용)
+    pub opacity: f32,
 }
 
 impl Style {
     /// 창 (`.window`): 그림자 2겹 + 얇은 테두리
     pub fn window(p: &seon_theme::Palette) -> Self {
-        Self { radius: seon_theme::window::RADIUS as f32, shadows: p.shadow_window, border: p.hairline }
+        Self { radius: seon_theme::window::RADIUS as f32, shadows: p.shadow_window, border: p.hairline, opacity: 1.0 }
     }
     /// 떠 있는 것 (독, 메뉴: `--shadow-float`). 테두리는 앱이 그린다
     pub fn float(p: &seon_theme::Palette, radius: f32) -> Self {
         let none = Shadow { color: Rgba(0, 0, 0, 0.0), ..p.shadow_float };
-        Self { radius, shadows: [p.shadow_float, none], border: Rgba(0, 0, 0, 0.0) }
+        Self { radius, shadows: [p.shadow_float, none], border: Rgba(0, 0, 0, 0.0), opacity: 1.0 }
     }
 }
 
@@ -62,7 +64,7 @@ pub fn element(program: &GlesPixelProgram, data: &UserDataMap, frame: Rectangle<
             elem.clone()
         }
         _ => {
-            let elem = PixelShaderElement::new(program.clone(), area, None, 1.0, uniforms(style, frame, area), Kind::Unspecified);
+            let elem = PixelShaderElement::new(program.clone(), area, None, style.opacity, uniforms(style, frame, area), Kind::Unspecified);
             *cache = Some((style, frame, elem.clone()));
             elem
         }

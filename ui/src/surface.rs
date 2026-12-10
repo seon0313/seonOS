@@ -53,7 +53,8 @@ type LookFn<'a> = Box<dyn Fn(&Palette, Phase) -> Look + 'a>;
 pub struct Surface<'a, M> {
     content: Element<'a, M>,
     look: LookFn<'a>,
-    on_press: Option<M>,
+    /// 누르면 보낼 메시지. 표면의 위치(화면 안 사각형)를 받아서 만든다
+    on_press: Option<Box<dyn Fn(Rectangle) -> M + 'a>>,
     on: bool,
     padding: Padding,
     width: Length,
@@ -75,12 +76,24 @@ pub fn surface<'a, M>(content: impl Into<Element<'a, M>>, look: impl Fn(&Palette
 }
 
 impl<'a, M> Surface<'a, M> {
-    pub fn on_press(mut self, m: M) -> Self {
-        self.on_press = Some(m);
-        self
+    pub fn on_press(self, m: M) -> Self
+    where
+        M: Clone + 'a,
+    {
+        self.on_press_with(move |_| m.clone())
     }
-    pub fn on_press_maybe(mut self, m: Option<M>) -> Self {
-        self.on_press = m;
+    pub fn on_press_maybe(self, m: Option<M>) -> Self
+    where
+        M: Clone + 'a,
+    {
+        match m {
+            Some(m) => self.on_press(m),
+            None => Self { on_press: None, ..self },
+        }
+    }
+    /// 누른 표면의 위치가 필요할 때 (예: 그 아래에 메뉴 띄우기)
+    pub fn on_press_with(mut self, f: impl Fn(Rectangle) -> M + 'a) -> Self {
+        self.on_press = Some(Box::new(f));
         self
     }
     /// 선택됨/켜짐 (바뀌면 부드럽게 전환)
@@ -196,8 +209,8 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, R> for Surface<'a, M> {
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) if state.pressed => {
                 state.pressed = false;
                 if over {
-                    if let Some(m) = &self.on_press {
-                        shell.publish(m.clone());
+                    if let Some(f) = &self.on_press {
+                        shell.publish(f(layout.bounds()));
                     }
                 }
                 shell.capture_event();

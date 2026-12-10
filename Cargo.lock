@@ -3676,6 +3676,7 @@ name = "seon-compositor"
 version = "0.1.0"
 dependencies = [
  "resvg",
+ "seon-anim",
  "seon-config",
  "seon-icons",
  "seon-ipc",

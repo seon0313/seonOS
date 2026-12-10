@@ -6,6 +6,8 @@
 //!   wallpaper.rs - 바탕화면 그라데이션
 //!   shadow.rs    - 창 그림자 + 테두리
 //!   rounded.rs   - 창 본문 둥근 모서리
+//!
+//! 메뉴(seon-menu) 레이어는 나타날 때 seon-anim 으로 페이드 + 살짝 내려온다 (`appear`).
 
 mod blur;
 mod rounded;
@@ -90,9 +92,10 @@ pub fn render(
 
     let mut elems: Vec<Elem> = vec![];
     for layer in &top {
-        elems.extend(layer_elems(renderer, output, layer, scale).into_iter().map(Elem::from));
+        let a = appear(state, layer);
+        elems.extend(layer_elems(renderer, output, layer, scale, a).into_iter().map(Elem::from));
         if blur_on {
-            elems.extend(blur.patch(renderer, output, layer).map(Elem::from));
+            elems.extend(blur.patch(renderer, output, layer, a).map(Elem::from));
         }
         elems.extend(float_shadow(scene, state, output, layer).map(Elem::from));
     }
@@ -133,7 +136,7 @@ fn below(renderer: &mut GlesRenderer, scene: &Scene, state: &Seon, output: &Outp
         elems.push(shadow::element(&scene.shadow, window.user_data(), frame, style).into());
     }
     for layer in layers(output, &[Layer::Bottom, Layer::Background]) {
-        elems.extend(layer_elems(renderer, output, &layer, scale).into_iter().map(Elem::from));
+        elems.extend(layer_elems(renderer, output, &layer, scale, 1.0).into_iter().map(Elem::from));
     }
     elems.extend(scene.wallpaper.clone().map(Elem::from));
     elems
@@ -141,11 +144,16 @@ fn below(renderer: &mut GlesRenderer, scene: &Scene, state: &Seon, output: &Outp
 
 /// 떠 있는 레이어(독) 아래 그림자
 fn float_shadow(scene: &Scene, state: &Seon, output: &Output, layer: &LayerSurface) -> Option<PixelShaderElement> {
-    if layer.namespace() != "seon-dock" {
-        return None;
-    }
-    let geo = layer_map_for_output(output).layer_geometry(layer)?;
-    let style = shadow::Style::float(state.settings.palette(), seon_theme::dock::RADIUS);
+    let radius = match layer.namespace() {
+        "seon-dock" => seon_theme::dock::RADIUS,
+        "seon-menu" => seon_theme::radius::MD,
+        _ => return None,
+    };
+    let mut geo = layer_map_for_output(output).layer_geometry(layer)?;
+    // 나타나는 중이면 그림자도 같이 (layer_elems 와 같은 움직임)
+    let a = appear(state, layer);
+    geo.loc.y -= ((1.0 - a) as f64 * SLIDE).round() as i32;
+    let style = shadow::Style { opacity: a, ..shadow::Style::float(state.settings.palette(), radius) };
     Some(shadow::element(&scene.shadow, layer.user_data(), geo, style))
 }
 
@@ -160,8 +168,25 @@ fn layers(output: &Output, kinds: &[Layer]) -> Vec<LayerSurface> {
     kinds.iter().flat_map(|k| map.layers_on(*k).rev().cloned().collect::<Vec<_>>()).collect()
 }
 
-fn layer_elems(renderer: &mut GlesRenderer, output: &Output, layer: &LayerSurface, scale: Scale<f64>) -> Vec<WaylandSurfaceRenderElement<GlesRenderer>> {
+/// alpha < 1 이면 나타나는 중: 투명도와 함께 살짝 위에서 내려온다
+fn layer_elems(renderer: &mut GlesRenderer, output: &Output, layer: &LayerSurface, scale: Scale<f64>, alpha: f32) -> Vec<WaylandSurfaceRenderElement<GlesRenderer>> {
     let Some(geo) = layer_map_for_output(output).layer_geometry(layer) else { return vec![] };
-    let loc: Point<i32, Physical> = geo.loc.to_physical_precise_round(scale);
-    layer.render_elements(renderer, loc, scale, 1.0)
+    let mut loc: Point<i32, Physical> = geo.loc.to_physical_precise_round(scale);
+    loc.y -= ((1.0 - alpha) as f64 * SLIDE * scale.y).round() as i32;
+    layer.render_elements(renderer, loc, scale, alpha)
+}
+
+/// 나타날 때 애니메이션하는 레이어 (메뉴)
+const APPEAR: &[&str] = &["seon-menu"];
+const SLIDE: f64 = 6.0;
+
+/// 레이어가 나타난 정도 0 → 1 (seon-anim OPEN). 처음 그려진 시각을 레이어에 기억해 둔다
+fn appear(state: &Seon, layer: &LayerSurface) -> f32 {
+    if !state.settings.animations || !APPEAR.contains(&layer.namespace()) {
+        return 1.0;
+    }
+    let now = std::time::Instant::now();
+    layer.user_data().insert_if_missing(|| now);
+    let start = *layer.user_data().get::<std::time::Instant>().unwrap();
+    seon_anim::Animation::starting_at(0.0, 1.0, seon_anim::preset::OPEN, start).value(now) as f32
 }

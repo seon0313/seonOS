@@ -60,6 +60,10 @@ impl Seon {
             keyboard.set_focus(self, Some(surface), serial);
             return;
         }
+        // 바·독을 눌러도 포커스는 그대로 (앱 메뉴를 누르는 동안 앱이 포커스를 잃지 않게)
+        if self.top_layer_at(pos) {
+            return;
+        }
 
         match self.space.element_under(pos).map(|(w, _)| w.clone()) {
             Some(window) => self.focus_window(&window, serial),

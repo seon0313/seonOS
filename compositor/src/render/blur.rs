@@ -29,6 +29,7 @@ pub struct Target {
 const TARGETS: &[Target] = &[
     Target { namespace: "seon-panel", radius: 0.0, corner: 2.0 },
     Target { namespace: "seon-dock", radius: seon_theme::dock::RADIUS, corner: seon_theme::dock::CORNER },
+    Target { namespace: "seon-menu", radius: seon_theme::radius::MD, corner: 2.0 },
     Target { namespace: "launcher", radius: 12.0, corner: 2.0 },
 ];
 /// 장면을 몇 분의 1 크기로 그릴지 (클수록 더 흐리고 빠름)
@@ -78,8 +79,8 @@ impl Blur {
         let _ = OutputDamageTracker::new(small, scale, Transform::Normal).render_output(renderer, &mut target, 0, &elems, BG_COLOR);
     }
 
-    /// 레이어 뒤에 깔 흐린 조각. 블러 대상이 아니면 None
-    pub fn patch(&self, renderer: &GlesRenderer, output: &Output, layer: &LayerSurface) -> Option<TextureShaderElement> {
+    /// 레이어 뒤에 깔 흐린 조각. 블러 대상이 아니면 None. alpha < 1 이면 나타나는 중 (레이어와 같이 움직임)
+    pub fn patch(&self, renderer: &GlesRenderer, output: &Output, layer: &LayerSurface, alpha: f32) -> Option<TextureShaderElement> {
         let target = target(layer)?;
         let texture = self.texture.clone()?;
         let geo = layer_map_for_output(output).layer_geometry(layer)?;
@@ -89,7 +90,8 @@ impl Blur {
         // 레이어 영역 → 작은 텍스처 안의 좌표
         let k = scale / DOWNSCALE;
         let src = Rectangle::new((geo.loc.x as f64 * k, geo.loc.y as f64 * k).into(), (geo.size.w as f64 * k, geo.size.h as f64 * k).into());
-        let loc: Point<f64, Physical> = geo.loc.to_f64().to_physical(Scale::from(scale));
+        let mut loc: Point<f64, Physical> = geo.loc.to_f64().to_physical(Scale::from(scale));
+        loc.y -= ((1.0 - alpha) as f64 * super::SLIDE * scale).round();
 
         let inner = TextureRenderElement::from_static_texture(
             Id::new(),
@@ -98,7 +100,7 @@ impl Blur {
             texture,
             1,
             Transform::Normal,
-            None,
+            Some(alpha),
             Some(src),
             Some(geo.size),
             None,

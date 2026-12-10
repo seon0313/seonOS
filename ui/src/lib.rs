@@ -34,7 +34,7 @@ pub use card::{card, row, section};
 pub use chip::chip;
 pub use field::field;
 pub use icon::icon;
-pub use menu::{menu, Entry};
+pub use menu::{menu, menu_surface, Entry};
 pub use segmented::segmented;
 pub use slider::slider;
 pub use surface::{surface, Look, Phase, Surface};

@@ -77,8 +77,16 @@ impl Dispatch<gtk_surface1::GtkSurface1, WlSurface> for Seon {
         _: &mut DataInit<'_, Self>,
     ) {
         // 나머지 요청(modal, present 등)은 무시
-        if let gtk_surface1::Request::SetDbusProperties { menubar_path: Some(path), unique_bus_name: Some(service), .. } = req {
-            set_menu_address(state, surface, Some(MenuAddress { kind: MenuKind::Gtk, service, path }));
+        if let gtk_surface1::Request::SetDbusProperties {
+            menubar_path: Some(path),
+            unique_bus_name: Some(service),
+            application_object_path,
+            window_object_path,
+            ..
+        } = req
+        {
+            let (app_path, window_path) = (application_object_path.unwrap_or_default(), window_object_path.unwrap_or_default());
+            set_menu_address(state, surface, Some(MenuAddress { kind: MenuKind::Gtk, service, path, app_path, window_path }));
         }
     }
 }

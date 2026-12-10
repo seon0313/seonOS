@@ -14,7 +14,22 @@ pub enum Entry<'a, M> {
     Separator,
 }
 
+/// 창 안에 띄우는 메뉴 (그림자 포함)
 pub fn menu<'a, M: Clone + 'a>(entries: Vec<Entry<'a, M>>) -> Element<'a, M> {
+    build(entries, true)
+}
+
+/// 레이어 표면으로 띄우는 메뉴: 그림자·블러는 컴포지터가 그린다 (표면 크기 = `height`)
+pub fn menu_surface<'a, M: Clone + 'a>(entries: Vec<Entry<'a, M>>) -> Element<'a, M> {
+    build(entries, false)
+}
+
+/// 메뉴 전체 높이 (테두리·여백 포함)
+pub fn height<M>(entries: &[Entry<'_, M>]) -> f32 {
+    12.0 + entries.iter().map(|e| if matches!(e, Entry::Separator) { 11.0 } else { 30.0 }).sum::<f32>()
+}
+
+fn build<'a, M: Clone + 'a>(entries: Vec<Entry<'a, M>>, shadow: bool) -> Element<'a, M> {
     let items = entries.into_iter().map(|e| match e {
         Entry::Item(label, shortcut, msg) => item(label, shortcut, msg),
         Entry::Separator => container(separator()).padding([5, 8]).into(),
@@ -22,13 +37,13 @@ pub fn menu<'a, M: Clone + 'a>(entries: Vec<Entry<'a, M>>) -> Element<'a, M> {
     // 최소 폭 220 (CSS min-width)
     container(column(items).width(Length::Fixed(WIDTH - 12.0)))
         .padding(6)
-        .style(|t| {
+        .style(move |t| {
             let p = crate::palette(t);
             let sh = p.shadow_float;
             container::Style {
                 background: Some(color(p.material_strong).into()),
                 border: Border { radius: radius::MD.into(), width: 1.0, color: color(p.hairline) },
-                shadow: Shadow { color: color(sh.color), offset: Vector::new(0.0, sh.y), blur_radius: sh.blur },
+                shadow: if shadow { Shadow { color: color(sh.color), offset: Vector::new(0.0, sh.y), blur_radius: sh.blur } } else { Shadow::default() },
                 ..Default::default()
             }
         })

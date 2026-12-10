@@ -50,7 +50,7 @@ impl Dispatch<OrgKdeKwinAppmenu, WlSurface> for Seon {
     ) {
         let address = match req {
             org_kde_kwin_appmenu::Request::SetAddress { service_name, object_path } => {
-                Some(MenuAddress { kind: MenuKind::Dbusmenu, service: service_name, path: object_path })
+                Some(MenuAddress { kind: MenuKind::Dbusmenu, service: service_name, path: object_path, app_path: String::new(), window_path: String::new() })
             }
             _ => None, // release
         };

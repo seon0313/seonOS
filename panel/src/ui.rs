@@ -21,6 +21,8 @@ pub struct Fx {
     pub now: Instant,
     pub enabled: bool,
     pub palette: &'static Palette,
+    /// 펼쳐진 앱 메뉴 (몇 번째 항목인지)
+    pub open_menu: Option<usize>,
 }
 
 impl Fx {
@@ -52,10 +54,10 @@ impl Fx {
     }
 }
 
-/// 누를 수 있는 항목: 알약. 호버/누름 때 상태 레이어가 부드럽게 들어온다
-pub fn pill<'a, M: Clone + 'a>(content: impl Into<Element<'a, M>>) -> Surface<'a, M> {
+/// 누를 수 있는 항목: 알약. 호버/누름 때 상태 레이어가 부드럽게 들어온다 (메뉴가 펼쳐져 있으면 그대로 유지)
+pub fn pill<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Surface<'a, M> {
     seon_ui::surface(content, |p, s| {
-        let bg = over(over(Color::TRANSPARENT, p.hover, s.hover), p.pressed, s.press);
+        let bg = over(over(Color::TRANSPARENT, p.hover, s.hover.max(s.on)), p.pressed, s.press);
         Look::new(bg, color(p.on_surface)).radius(radius::FULL)
     })
     .padding([0, 10])

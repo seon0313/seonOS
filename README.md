@@ -12,18 +12,22 @@
 seonOS/
 ├── Cargo.toml              워크스페이스
 ├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
-├── config/                 시스템 설정 파일 읽기/쓰기 (블러, 애니메이션, 배율, 창 버튼 위치)
-├── theme/                  공용 디자인 값 (색, 모서리, 크기, 초타원 모양) — design/tokens.css 를 코드로
+├── config/                 시스템 설정 파일 읽기/쓰기 (색 모드, 블러, 애니메이션, 배율, 창 버튼 위치)
+├── theme/                  공용 디자인 값 (어두움/밝음 팔레트, 모서리, 크기, 초타원 모양) — design/tokens.css 를 코드로
+├── ui/                     공용 UI 부품 (iced) — design/components.css 를 위젯으로, 애니메이션 포함
+│   └── examples/gallery.rs 부품 모음 (스타일 시트와 비교용)
 ├── design/                 디자인 예제 (HTML → 이미지). 여기서 정하고 theme/ 에 옮긴다
 ├── icons/                  공용 아이콘 (Wi-Fi, 배터리 0~100, 창 버튼 글리프) — 모두 같은 디자인 규칙
 ├── ipc/                    컴포지터 → 패널 이벤트 형식 (포커스된 앱)
-├── settings/src/           설정 앱 (iced): 왼쪽 섹션 목록 + 오른쪽 내용
-│   ├── ui.rs               공용 위젯 (카드, 행, 스위치, 세그먼트, 목록 항목)
+├── settings/src/           설정 앱 (iced + seon-ui): 왼쪽 섹션 목록 + 오른쪽 카드들
+│   ├── ui.rs               설정 앱만 쓰는 부품 (사이드바, 목록 항목)
 │   └── sections/           ← 설정 섹션 하나 = 파일 하나 (모양, 창, 디스플레이)
 ├── panel/src/              상단 패널 (layer-shell 클라이언트, iced)
-│   ├── main.rs             왼쪽 모듈 | 빈 공간 | 오른쪽 모듈, IPC 수신, 페이드 관리
-│   ├── ui.rs               모듈 공용 그리기 도구 (글꼴, 크기, 페이드)
-│   ├── menus/              앱이 내보낸 메뉴 읽기: dbusmenu.rs (Qt/KDE), gtk.rs (GTK)
+│   ├── main.rs             왼쪽 모듈 | 빈 공간 | 상태 알약 | 시계, IPC 수신, 페이드 관리
+│   ├── ui.rs               모듈 공용 그리기 도구 (글꼴, 색, 페이드, 알약)
+│   ├── dropdown.rs         앱 메뉴 펼침 (레이어 표면 "seon-menu")
+│   ├── menus/              앱이 내보낸 메뉴 읽기·실행: dbusmenu.rs (Qt/KDE), gtk.rs (GTK)
+│   ├── examples/fake_menu.rs  메뉴 시험용 가짜 앱
 │   └── modules/            ← 패널 요소 하나 = 파일 하나
 │       ├── mod.rs          Module trait + 왼쪽/오른쪽 목록
 │       ├── logo.rs         OS 로고 (assets/logo.svg)
@@ -44,8 +48,11 @@ seonOS/
     ├── settings.rs         설정 파일 변경 감지 → 반영
     ├── decorations/        서버측 타이틀바: mod.rs (버튼 배치·클릭), draw.rs (SVG → 텍스처)
     ├── render/             화면 그리기 (백엔드와 무관)
-    │   ├── mod.rs          레이어·창 순서대로 그리기
-    │   └── blur.rs/.frag   반투명 블러 (가우시안 + 둥근 모서리)
+    │   ├── mod.rs          레이어·창 순서대로 그리기, 메뉴 나타나는 애니메이션
+    │   ├── blur.rs/.frag   반투명 블러 (가우시안 + 둥근 모서리)
+    │   ├── wallpaper.rs/.frag  바탕화면 그라데이션 (팔레트 색)
+    │   ├── shadow.rs/.frag 창·독·메뉴 그림자 + 창 테두리
+    │   └── rounded.rs/.frag    창 본문 둥근 모서리
     ├── handlers/           Wayland 프로토콜 (프로토콜 하나 = 파일 하나)
     │   ├── mod.rs          seat, 클립보드, output
     │   ├── compositor.rs   표면 커밋
@@ -88,6 +95,7 @@ impl Module for Volume {
 앱 ──(Wayland: org_kde_kwin_appmenu)──▶ 컴포지터: "내 메뉴는 D-Bus :1.42 /MenuBar/1 에 있음"
 컴포지터 ──(유닉스 소켓, seon-ipc)──▶ 패널: 포커스 = app_id, 제목, 메뉴 주소
 패널 ──(D-Bus: com.canonical.dbusmenu GetLayout)──▶ 앱: 파일, 편집, 보기 ...
+패널: 누르면 그 아래 메뉴 창(seon-menu) ──(누른 항목)──▶ 앱: Event(id, "clicked") / org.gtk.Actions.Activate
 ```
 
 - 앱 이름: `<app_id>.desktop` 의 `Name[ko]` / `Name`. 메뉴가 없어도 항상 표시
@@ -99,7 +107,11 @@ impl Module for Volume {
   - 패널이 꺼지면 능력을 거둬들여서 앱이 즉시 메뉴바를 다시 보여줌
   - GTK3 는 `gsettings-desktop-schemas` 패키지가 있어야 이 값을 읽는다 (일반 데스크탑엔 기본 설치)
   - Qt/KDE 앱은 KDE 플랫폼 테마가 전역 메뉴를 감지하면 스스로 숨김
-- TODO: 메뉴 클릭 시 드롭다운 (`GetLayout` 으로 하위 항목 읽고, 선택 시 `Event(id, "clicked")`)
+- 드롭다운: 누르면 하위 항목을 읽어(`menus::open`) 레이어 표면으로 띄우고(`dropdown.rs`), 누르면 실행(`menus::activate`)
+  - 블러·그림자·나타나기(페이드 + 살짝 내려옴)는 컴포지터가 `seon-menu` 이름을 보고 그린다
+  - Esc, 바깥 클릭(포커스 잃음), 같은 항목 다시 누르기 → 닫힘
+  - 하위 메뉴 안의 하위 메뉴는 아직 `›` 표시만 (TODO)
+- 시험: `cargo run -p seon-panel --example fake_menu` 가 출력한 줄을 `SEON_TEST_FOCUS` 로 주고 컴포지터 실행
 
 ## 독 앱 추가하기
 
@@ -110,7 +122,19 @@ impl Module for Volume {
 macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알약 버튼, 큰 카드) 중간 스타일.
 
 1. `design/` 의 HTML 예제에서 모양을 정하고 (`node design/render.js` → 이미지)
-2. 정한 값을 `theme/src/lib.rs` 에 옮기면 패널·독·설정·타이틀바·블러가 같이 바뀐다
+2. 색은 `theme/src/palette.rs` (어두움 `DARK` / 밝음 `LIGHT`), 크기·모서리는 `theme/src/lib.rs` 에 옮긴다
+3. 앱은 `seon-ui` 부품을 쓰면 끝 — `.theme(|_| seon_ui::theme(mode))` 만 주면 부품이 그 모드 색을 쓴다
+
+| 스타일 시트 | 코드 |
+|---|---|
+| 버튼·세그먼트·스위치·칩·입력·슬라이더·카드·메뉴·글자 | `ui/src/*.rs` (`cargo run -p seon-ui --example gallery [-- light]`) |
+| 호버·누름·선택 애니메이션 | `ui/src/surface.rs` + `motion.rs` (seon-anim, 설정의 애니메이션 끄기 반영) |
+| 반투명 재질 + 블러 | 앱은 `material` 색, 블러는 컴포지터 `blur.rs` |
+| 바탕화면 그라데이션 | 컴포지터 `wallpaper.frag` (팔레트의 `wallpaper`) |
+| 창 그림자·테두리·둥근 모서리 | 컴포지터 `shadow.frag`, `rounded.frag` |
+
+주의: iced 의 `svg` 위젯은 반투명 선을 어둡게 그린다 (알파를 두 번 곱함). 아이콘은 `seon_ui::icon` 을 쓴다.
+반투명 배경은 창 배경색이 아니라 위젯(container)으로 칠해야 컴포지터와 알파 방식이 맞는다.
 
 글꼴은 **Pretendard** (한글 11,172자 전부, SIL OFL 1.1 — 무료, 앱에 넣어 배포 가능).
 `theme/fonts/` 의 파일을 각 앱 바이너리에 넣어서 시스템에 설치 안 돼 있어도 똑같이 보인다.
@@ -124,8 +148,9 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 
 | 키 | 기본값 | 효과 |
 |---|---|---|
-| `blur` | true | 패널·독·런처 뒤 블러 (컴포지터) + 배경 투명도 (패널·독) |
-| `animations` | true | 패널 페이드, 독 호버 확대 |
+| `mode` | dark | 색 모드. `dark` / `light` (설정 앱, 패널, 독, 타이틀바, 바탕화면, GTK 앱) |
+| `blur` | true | 패널·독·메뉴 뒤 블러 (컴포지터) + 배경 투명도 (패널·독) |
+| `animations` | true | 패널 페이드, 부품 호버·선택, 메뉴 나타나기 |
 | `scale` | 1.0 | 화면 배율 (HiDPI) |
 | `buttons` | left | 창 버튼 위치. `left` = macOS (닫기·최소화·최대화), `right` = Windows (최소화·최대화·닫기) |
 
@@ -198,8 +223,6 @@ cargo run -- -c foot
 |------|------|------|
 | 윈도우 관리 (타일링, 스냅, 워크스페이스) | `wm/` | `place_new_window`, `focus_window` 수정. 워크스페이스는 `Space` 를 여러 개 두거나 창을 unmap/map |
 | 창 크기 조절 | `handlers/xdg_shell.rs` | `resize_request` 구현 (Smithay `smallvil` 예제의 `resize_grab.rs` 참고) |
-| 창 그림자, 본문 둥근 모서리 | `render/` | 타이틀바처럼 창 뒤에 렌더 엘리먼트 추가 |
-| 메뉴 드롭다운 | `panel/` | iced_layershell 팝업으로 메뉴 표시. 실제 앱 메뉴를 받으려면 별도 프로토콜 필요 |
 | 독: 실행 중 표시 | `dock/` | `wlr-foreign-toplevel-management` 프로토콜로 열린 창 목록 받기 |
 | 다중 모니터 | `compositor/` | 지금은 출력 1개 기준 (`space.outputs().next()`) |
 | 실제 로그인 세션 | `backend/udev.rs` | DRM/KMS + libinput + libseat. Smithay `anvil` 예제의 `udev.rs` 참고 |
