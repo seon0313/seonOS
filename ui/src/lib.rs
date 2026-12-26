@@ -33,9 +33,9 @@ pub use button::{button, Kind};
 pub use card::{card, row, section};
 pub use chip::chip;
 pub use field::field;
-pub use icon::icon;
+pub use icon::{glyph, icon};
 pub use menu::{menu, menu_surface, Entry};
-pub use segmented::segmented;
+pub use segmented::{segmented, segmented_wide};
 pub use slider::slider;
 pub use surface::{surface, Look, Phase, Surface};
 pub use switch::switch;
@@ -69,6 +69,11 @@ pub fn color(c: Rgba) -> Color {
     c.into()
 }
 
+/// 누를 수 있는 것 위의 상태 레이어: 호버·누름 정도에 맞춰 옅은 막을 덮는다 (재질 위에서도 보이는 회색)
+pub fn touch(base: Color, s: &Phase) -> Color {
+    over(base, seon_theme::color::TOUCH.alpha(0.16 + 0.10 * s.press), s.hover.max(s.press))
+}
+
 /// 두 색 사이 (t = 0 → a, 1 → b)
 pub fn mix(a: Color, b: Color, t: f32) -> Color {
     let l = |x: f32, y: f32| x + (y - x) * t;
@@ -85,6 +90,11 @@ pub fn over(base: Color, layer: Rgba, t: f32) -> Color {
     }
     let ch = |top: f32, bottom: f32| (top * a + bottom * base.a * (1.0 - a)) / out_a;
     Color { r: ch(l.r, base.r), g: ch(l.g, base.g), b: ch(l.b, base.b), a: out_a }
+}
+
+/// 재질 판의 얇은 테두리: CSS 처럼 재질 위에 겹쳐 보이는 색 (iced 는 테두리 자리에 바탕을 칠하지 않는다)
+pub fn edge(material: Rgba, p: &Palette) -> Color {
+    over(material.into(), p.hairline, 1.0)
 }
 
 /// 색의 투명도만 바꿈

@@ -3,6 +3,7 @@
 //!   - 선 두께는 STROKE 기준 (작은 글리프는 GLYPH_STROKE)
 //!   - 꺼진/비활성 부분은 같은 색의 낮은 불투명도 (DIM)
 //!   - 잉크는 흰색으로 그려지고, 밝은 모드에서는 `ink` 로 글자색으로 바꾼다
+//!
 //! 상태(신호 세기, 잔량 ...)는 SVG 를 코드로 만들어서 반영한다.
 
 pub const STROKE: f64 = 2.3;
@@ -28,7 +29,7 @@ pub fn wifi(level: Option<u8>) -> String {
     let (cx, cy) = (10.0, 14.5);
     let lit = |n: u8| if level.is_some_and(|l| l >= n) { ON } else { DIM };
     let arc = |r: f64, color: &str| {
-        let d = r * 0.7071;
+        let d = r * std::f64::consts::FRAC_1_SQRT_2;
         format!(r#"<path d="M{} {} A{r} {r} 0 0 1 {} {}" fill="none" stroke="{color}" stroke-width="{STROKE}"/>"#, cx - d, cy - d, cx + d, cy - d)
     };
     let body = format!(r#"{}{}{}<circle cx="{cx}" cy="{}" r="1.7" fill="{}"/>"#, arc(4.4, lit(1)), arc(8.2, lit(2)), arc(12.0, lit(3)), cy - 0.3, lit(0));
@@ -60,6 +61,51 @@ fn bolt(cx: f64, cy: f64) -> String {
     format!(
         r#"<path d="{d}" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="2"/><path d="{d}" fill="white" stroke="white" stroke-width="0.7"/>"#
     )
+}
+
+/// Bluetooth
+pub fn bluetooth() -> String {
+    svg(12.0, 16.0, &format!(r#"<path d="M2.2 4.9L9.6 11.1L6 14.2V1.8L9.6 4.9L2.2 11.1" fill="none" stroke="{ON}" stroke-width="2"/>"#))
+}
+
+/// 24×24 선 아이콘. 크기(두께)만 다르고 규칙은 모두 같다
+fn line(width: f64, body: &str) -> String {
+    svg(24.0, 24.0, &format!(r#"<g fill="none" stroke="{ON}" stroke-width="{width}">{body}</g>"#))
+}
+
+/// 소리. 크기에 따라 물결 0~2개, 0 이거나 음소거면 ×
+pub fn speaker(percent: u8) -> String {
+    let waves = match percent {
+        0 => r#"<path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>"#,
+        1..=50 => r#"<path d="M15 9.3a3.8 3.8 0 0 1 0 5.4"/>"#,
+        _ => r#"<path d="M15 9.3a3.8 3.8 0 0 1 0 5.4"/><path d="M17.8 6.6a7.6 7.6 0 0 1 0 10.8"/>"#,
+    };
+    line(2.0, &format!(r#"<path d="M4 9.8v4.4h3.2L11.5 18V6L7.2 9.8z" fill="{ON}"/>{waves}"#))
+}
+
+macro_rules! lines {
+    ($($(#[$m:meta])* $name:ident = $width:literal, $body:literal;)*) => {
+        $($(#[$m])* pub fn $name() -> String { line($width, $body) })*
+    };
+}
+
+lines! {
+    /// 어두운 모드
+    moon = 2.0, r#"<path d="M19.5 14.2A8 8 0 1 1 9.8 4.5a6.3 6.3 0 0 0 9.7 9.7z"/>"#;
+    /// 반투명 블러
+    drop = 2.0, r#"<path d="M12 3.8c3.2 3.6 5.8 6.6 5.8 10a5.8 5.8 0 0 1-11.6 0c0-3.4 2.6-6.4 5.8-10z"/><path d="M12 16.6a2.8 2.8 0 0 0 2.8-2.8"/>"#;
+    /// 밝기
+    sun = 2.0, r#"<circle cx="12" cy="12" r="3.8"/><path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M5.6 18.4l1.3-1.3M17.1 6.9l1.3-1.3"/>"#;
+    /// 설정
+    gear = 2.0, r#"<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>"#;
+    next = 2.4, r#"<path d="M9.5 6l6 6-6 6"/>"#;
+    back = 2.3, r#"<path d="M14.5 6l-6 6 6 6"/>"#;
+    check = 2.6, r#"<path d="M5 12.5l4.5 4.5L19 7.5"/>"#;
+    /// 비밀번호가 있는 네트워크
+    lock = 2.0, r#"<rect x="5.5" y="11" width="13" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>"#;
+    headphones = 2.0, r#"<path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2M4.5 14h2.2v5H6a1.5 1.5 0 0 1-1.5-1.5zM19.5 14h-2.2v5h.7a1.5 1.5 0 0 0 1.5-1.5z"/>"#;
+    keyboard = 2.0, r#"<path d="M6 7h12a2.5 2.5 0 0 1 2.5 2.5v5A2.5 2.5 0 0 1 18 17H6a2.5 2.5 0 0 1-2.5-2.5v-5A2.5 2.5 0 0 1 6 7zM7.5 11h.01M11 11h.01M14.5 11h.01M9 14h6"/>"#;
+    mouse = 2.0, r#"<path d="M12 3.5a5 5 0 0 1 5 5v7a5 5 0 0 1-10 0v-7a5 5 0 0 1 5-5zM12 7.5v2.5"/>"#;
 }
 
 /// 창 버튼 글리프 (닫기 ×, 최소화 −, 최대화 +, 창 모양 □). (cx, cy) 중심, s = 크기

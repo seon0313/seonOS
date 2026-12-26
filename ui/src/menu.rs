@@ -42,7 +42,7 @@ fn build<'a, M: Clone + 'a>(entries: Vec<Entry<'a, M>>, shadow: bool) -> Element
             let sh = p.shadow_float;
             container::Style {
                 background: Some(color(p.material_strong).into()),
-                border: Border { radius: radius::MD.into(), width: 1.0, color: color(p.hairline) },
+                border: Border { radius: radius::MD.into(), width: 1.0, color: crate::edge(p.material_strong, p) },
                 shadow: if shadow { Shadow { color: color(sh.color), offset: Vector::new(0.0, sh.y), blur_radius: sh.blur } } else { Shadow::default() },
                 ..Default::default()
             }
