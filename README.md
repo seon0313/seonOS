@@ -227,6 +227,7 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 - 앱이 이름으로 부탁(`cursor-shape-v1`)하면 그 모양, 직접 그린 그림(`wl_pointer.set_cursor`)을 주면 그 그림, 숨기라면 숨긴다
 - 바탕화면과 타이틀바에서는 기본 화살표. 마우스가 가만히 있어도 그 아래 창이 바뀌면 모양이 따라간다
 - 포인터 테마 파일만 읽는 앱도 같은 모양을 쓰게, 켤 때 `$XDG_RUNTIME_DIR/seonos/icons` 에 테마를 만들고 컴포지터가 띄우는 앱에 `XCURSOR_*` 로 알려준다
+- GTK3 앱은 데스크탑 설정의 테마 이름으로 찾으므로, 같은 폴더에 그 이름으로도 만들어 앞세운다 (설정은 바꾸지 않는다)
 - 모양 추가: `icons/cursors/` 에 SVG → `icons/src/cursor.rs` 의 `ALL` 에 한 줄. 확인은 `cargo run -p seon-ui --example cursors` (seonOS 안에서)
 
 ## 창 타이틀바 (`compositor/src/decorations/`)
