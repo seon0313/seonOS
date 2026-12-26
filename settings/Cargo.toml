@@ -4,7 +4,9 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-iced = { version = "0.14", features = ["svg"] }
+iced = { version = "0.14", features = ["svg", "advanced"] }
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+seon-anim = { path = "../anim" }
 seon-config = { path = "../config" }
 seon-theme = { path = "../theme", features = ["iced"] }
 seon-ui = { path = "../ui" }

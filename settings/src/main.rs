@@ -1,11 +1,13 @@
 //! 설정 앱. 왼쪽 = 섹션 목록, 오른쪽 = 고른 섹션. 섹션 하나 = sections/ 의 파일 하나.
-//! 값을 바꾸면 바로 저장 → 컴포지터·패널·독이 1초 안에 반영. 색 모드도 이 앱에 바로 반영된다.
+//! 값을 바꾸면 바로 저장 → 컴포지터·패널·독이 곧바로 따라온다. 제어센터에서 바꾼 것도 이 창에 바로 반영된다.
 
 mod sections;
+mod thumb;
 mod ui;
 
+use iced::futures::channel::mpsc;
 use iced::widget::{column, container, row, scrollable};
-use iced::{Element, Length};
+use iced::{Element, Length, Subscription};
 use seon_config::Settings;
 use seon_theme::font;
 
@@ -13,6 +15,8 @@ use seon_theme::font;
 pub enum Message {
     /// 어떤 섹션이든 바뀐 설정 전체를 보낸다
     Changed(Settings),
+    /// 다른 곳(제어센터 등)에서 설정이 바뀜
+    Outside(Settings),
     /// 왼쪽 목록에서 섹션 선택
     Page(usize),
 }
@@ -27,6 +31,13 @@ fn main() -> iced::Result {
     seon_ui::motion::set_enabled(settings.animations);
     let mut app = iced::application(move || App { settings: settings.clone(), page: 0 }, update, view)
         .title("설정")
+        .subscription(|_| {
+            Subscription::run(|| {
+                let (tx, rx) = mpsc::unbounded();
+                seon_config::watch(move |s| tx.unbounded_send(Message::Outside(s)).is_ok());
+                rx
+            })
+        })
         .theme(|a: &App| seon_ui::theme(a.settings.mode))
         .window(iced::window::Settings {
             size: (820.0, 560.0).into(),
@@ -49,6 +60,10 @@ fn update(app: &mut App, msg: Message) {
                 eprintln!("설정 저장 실패: {e}");
             }
         }
+        Message::Outside(new) => {
+            seon_ui::motion::set_enabled(new.animations);
+            app.settings = new;
+        }
         Message::Page(i) => app.page = i,
     }
 }
@@ -58,10 +73,7 @@ fn view(app: &App) -> Element<'_, Message> {
     let sidebar = ui::sidebar(column(nav).spacing(2));
 
     let section = &sections::ALL[app.page];
-    let mut page = column![seon_ui::text::headline(section.name)].spacing(8);
-    for (title, rows) in (section.view)(&app.settings) {
-        page = page.push(container(seon_ui::section(title)).padding(iced::Padding::ZERO.top(10))).push(seon_ui::card(rows));
-    }
+    let page = column![seon_ui::text::headline(section.name).line_height(1.3), (section.view)(&app.settings)].spacing(8);
     let content = scrollable(container(page).padding([20, 28]).width(Length::Fill));
 
     container(row![sidebar, content])

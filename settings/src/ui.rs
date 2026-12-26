@@ -1,26 +1,15 @@
 //! 설정 앱만 쓰는 부품: 왼쪽 목록(사이드바)과 그 항목. 나머지는 전부 seon-ui.
 
-use iced::widget::{container, row, svg, text};
-use iced::{font, Alignment, Border, Element, Length};
+use iced::widget::{column, container, row, rule, svg, text};
+use iced::{font, Alignment, Element, Length, Padding};
 use seon_ui::{color, mix, over, palette, radius, Look};
 
 use crate::Message;
 
-/// 사이드바: 재질 배경 + 오른쪽 얇은 선 (`.sidebar`)
+/// 사이드바: 오른쪽에 얇은 선
 pub fn sidebar<'a>(items: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    container(items)
-        .padding([12, 10])
-        .width(220)
-        .height(Length::Fill)
-        .style(|t| {
-            let p = palette(t);
-            container::Style {
-                background: Some(over(color(p.surface_1), p.material_solid, 1.0).into()),
-                border: Border { color: color(p.hairline), width: 1.0, radius: 0.0.into() },
-                ..Default::default()
-            }
-        })
-        .into()
+    let line = rule::vertical(1).style(|t| rule::Style { color: color(palette(t).hairline), radius: 0.0.into(), fill_mode: rule::FillMode::Full, snap: true });
+    row![container(items).padding([12, 10]).width(219).height(Length::Fill), line].into()
 }
 
 /// 목록 항목 (`.nav`): 높이 36 알약, 선택되면 강조 배경이 부드럽게 들어온다
@@ -42,4 +31,14 @@ pub fn nav_item<'a>(icon: &'static str, label: &'a str, selected: bool, msg: Mes
     .height(36)
     .width(Length::Fill)
     .into()
+}
+
+/// 묶음: 작은 제목 + 그 아래 카드
+pub fn group<'a>(title: &'a str, card: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    column![container(seon_ui::section(title)).padding(Padding::ZERO.top(10)), card.into()].spacing(8).into()
+}
+
+/// 묶음 여러 개
+pub fn groups<'a>(items: impl IntoIterator<Item = Element<'a, Message>>) -> Element<'a, Message> {
+    column(items).spacing(8).into()
 }
