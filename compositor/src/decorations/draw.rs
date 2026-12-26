@@ -51,6 +51,7 @@ pub fn titlebar(
     window: &Window,
     geo: Rectangle<i32, Logical>,
     scale: Scale<f64>,
+    shown: crate::render::plate::Look,
 ) -> Option<MemoryRenderBufferRenderElement<GlesRenderer>> {
     let surface = window.toplevel()?.wl_surface().clone();
     let look = Look {
@@ -71,10 +72,10 @@ pub fn titlebar(
         *cache = Some((look.clone(), raster(&svg(&look), pw as u32, ph as u32)?));
     }
 
-    let loc = Point::<i32, Logical>::from((geo.loc.x, geo.loc.y - TITLE_H)).to_f64().to_physical(scale);
+    let loc = Point::<f64, Logical>::from((geo.loc.x as f64, (geo.loc.y - TITLE_H) as f64 + shown.offset as f64)).to_physical(scale);
     let src = Rectangle::from_size((pw, ph).into());
     let size = (geo.size.w, TITLE_H).into();
-    MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &cache.as_ref()?.1, None, Some(src), Some(size), Kind::Unspecified).ok()
+    MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &cache.as_ref()?.1, Some(shown.alpha), Some(src), Some(size), Kind::Unspecified).ok()
 }
 
 fn svg(l: &Look) -> String {

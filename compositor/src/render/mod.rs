@@ -9,9 +9,11 @@
 //!   shadow.rs    - 창·판 그림자 + 창 테두리
 //!   pointer.rs   - 마우스 포인터
 //!   rounded.rs   - 창 본문 둥근 모서리
+//!   appear.rs    - 새 창이 떠오르는 움직임
 //!
 //! `render` 는 아직 움직이는 것(`Moving`)을 돌려준다 → 백엔드가 다음 프레임도 그린다. 없으면 무언가 바뀔 때까지 쉰다.
 
+mod appear;
 mod blur;
 pub mod plate;
 mod pointer;
@@ -107,6 +109,8 @@ pub fn render(
     moving |= tone.moving;
     let wallpaper = |r: &GlesRenderer| fx.wallpaper.elements(r, output_size(output), now);
 
+    moving |= state.space.elements().any(|w| appear::look(state, w, now).moving);
+
     // 셸 레이어마다: 지금 보이는 정도와 판
     let top: Vec<_> = layers(output, &[Layer::Overlay, Layer::Top])
         .into_iter()
@@ -125,7 +129,7 @@ pub fn render(
     // 블러가 필요한 판이 있으면, 그 아래 장면을 흐린 텍스처로 준비 (포인터만 움직였으면 지난번 것 그대로)
     let blur_on = tone.blur > 0.0 && top.iter().any(|(_, _, plates)| !plates.is_empty());
     if blur_on && scene_dirty {
-        fx.blur.capture(renderer, output, clear, |r, s| below(r, &fx.programs, &tone.palette, &wallpaper, state, output, s));
+        fx.blur.capture(renderer, output, clear, |r, s| below(r, &fx.programs, &tone.palette, &wallpaper, state, output, s, now));
     }
 
     let (mut elems, spinning) = fx.pointer.elements(renderer, state, scale, now);
@@ -136,7 +140,7 @@ pub fn render(
         }
         elems.extend(plates.iter().filter_map(|p| plate_shadow(&fx.programs, &tone.palette, p)).map(Elem::from));
     }
-    elems.extend(below(renderer, &fx.programs, &tone.palette, &wallpaper, state, output, scale));
+    elems.extend(below(renderer, &fx.programs, &tone.palette, &wallpaper, state, output, scale, now));
 
     if let Err(e) = damage.render_output(renderer, fb, 0, &elems, clear) {
         tracing::warn!("render failed: {e:?}");
@@ -153,13 +157,19 @@ fn below(
     state: &Seon,
     output: &Output,
     scale: Scale<f64>,
+    now: Instant,
 ) -> Vec<Elem> {
     let mut elems: Vec<Elem> = vec![];
     // 앞(위) 창부터
     for window in state.space.elements().rev() {
         let Some(geo) = state.space.element_geometry(window) else { continue };
-        let loc = (geo.loc - window.geometry().loc).to_physical_precise_round(scale);
-        let surfaces = window.render_elements::<WaylandSurfaceRenderElement<_>>(renderer, loc, scale, 1.0);
+        let look = appear::look(state, window, now);
+        if look.alpha <= 0.0 {
+            continue;
+        }
+        let rise = Point::from((0, (look.offset as f64 * scale.y).round() as i32));
+        let loc = (geo.loc - window.geometry().loc).to_physical_precise_round(scale) + rise;
+        let surfaces = window.render_elements::<WaylandSurfaceRenderElement<_>>(renderer, loc, scale, look.alpha);
         // 스스로 그리는 창(CSD)은 모서리·그림자도 앱이 그린다
         if !decorations::is_decorated(window) {
             elems.extend(surfaces.into_iter().map(Elem::from));
@@ -167,20 +177,23 @@ fn below(
         }
         let title = decorations::TITLE_H;
         let frame = Rectangle::new(geo.loc - Point::from((0, title)), (geo.size.w, geo.size.h + title).into());
+        let mut at: Rectangle<i32, Physical> = frame.to_physical_precise_round(scale);
+        at.loc += rise;
         let main = Id::from_wayland_resource(window.toplevel().unwrap().wl_surface());
         for s in surfaces {
             // 본문 표면만 둥글게 (팝업 등은 그대로)
             elems.push(if *s.id() == main {
                 let radius = (seon_theme::window::RADIUS * scale.x) as f32;
-                Rounded { inner: s, program: programs.rounded.clone(), frame: frame.to_physical_precise_round(scale), radius }.into()
+                Rounded { inner: s, program: programs.rounded.clone(), frame: at, radius }.into()
             } else {
                 s.into()
             });
         }
         if geo.size.w > 0 {
-            elems.extend(decorations::titlebar(renderer, state, window, geo, scale).map(Elem::from));
+            elems.extend(decorations::titlebar(renderer, state, window, geo, scale, look).map(Elem::from));
         }
-        let style = shadow::Style::window(palette);
+        let style = shadow::Style { opacity: look.alpha, ..shadow::Style::window(palette) };
+        let frame = Rectangle::new(frame.loc + Point::from((0, look.offset.round() as i32)), frame.size);
         elems.push(shadow::window(&programs.shadow, window.user_data(), frame, style).into());
     }
     for layer in layers(output, &[Layer::Bottom, Layer::Background]) {
