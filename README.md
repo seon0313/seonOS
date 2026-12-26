@@ -12,20 +12,25 @@
 seonOS/
 ├── Cargo.toml              워크스페이스
 ├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
-├── config/                 시스템 설정 파일 읽기/쓰기 (색 모드, 블러, 애니메이션, 배율, 창 버튼 위치)
+├── config/                 시스템 설정 파일 읽기/쓰기/감시 (색 모드, 배경, 블러, 애니메이션, 배율, 창 버튼 위치)
+├── wallpapers/             바탕화면 그림 (밝은·어두운 짝 + 미리보기) ← 배경 추가는 여기
 ├── theme/                  공용 디자인 값 (어두움/밝음 팔레트, 모서리, 크기, 초타원 모양) — design/tokens.css 를 코드로
 ├── ui/                     공용 UI 부품 (iced) — design/components.css 를 위젯으로, 애니메이션 포함
 │   └── examples/gallery.rs 부품 모음 (스타일 시트와 비교용)
 ├── design/                 디자인 예제 (HTML → 이미지). 여기서 정하고 theme/ 에 옮긴다
 ├── icons/                  공용 아이콘 (Wi-Fi, 배터리 0~100, 창 버튼 글리프) — 모두 같은 디자인 규칙
-├── ipc/                    컴포지터 → 패널 이벤트 형식 (포커스된 앱)
+├── ipc/                    컴포지터 ↔ 셸 UI 통신 (포커스된 앱, 열린 창, 재질 판 모양, 레이어 숨기기)
 ├── settings/src/           설정 앱 (iced + seon-ui): 왼쪽 섹션 목록 + 오른쪽 카드들
 │   ├── ui.rs               설정 앱만 쓰는 부품 (사이드바, 목록 항목)
-│   └── sections/           ← 설정 섹션 하나 = 파일 하나 (모양, 창, 디스플레이)
+│   ├── thumb.rs            배경화면 미리보기
+│   └── sections/           ← 설정 섹션 하나 = 파일 하나 (모양, 창, 디스플레이, 이 컴퓨터 정보)
 ├── panel/src/              상단 패널 (layer-shell 클라이언트, iced)
 │   ├── main.rs             왼쪽 모듈 | 빈 공간 | 상태 알약 | 시계, IPC 수신, 페이드 관리
 │   ├── ui.rs               모듈 공용 그리기 도구 (글꼴, 색, 페이드, 알약)
+│   ├── popup.rs            상단바 아래 뜨는 것(메뉴, 제어센터)의 열고 닫기
 │   ├── dropdown.rs         앱 메뉴 펼침 (레이어 표면 "seon-menu")
+│   ├── control/            제어센터 (레이어 표면 "seon-control"): mod.rs (동작), view.rs (그리기), plate.rs (바탕 판)
+│   ├── system/             실제 기기 상태와 명령: wifi, bluetooth, battery, power, levels (밝기·소리)
 │   ├── menus/              앱이 내보낸 메뉴 읽기·실행: dbusmenu.rs (Qt/KDE), gtk.rs (GTK)
 │   ├── examples/fake_menu.rs  메뉴 시험용 가짜 앱
 │   └── modules/            ← 패널 요소 하나 = 파일 하나
@@ -33,10 +38,13 @@ seonOS/
 │       ├── logo.rs         OS 로고 (assets/logo.svg)
 │       ├── app_name.rs     포커스된 앱 이름 (항상 표시)
 │       ├── app_menu.rs     앱 메뉴: 파일 편집 보기 ... (앱이 내보낼 때만)
-│       ├── wifi.rs  battery.rs  clock.rs
+│       ├── wifi.rs  bluetooth.rs  battery.rs  clock.rs
 ├── dock/src/               하단 독 (layer-shell 클라이언트, iced)
 │   ├── main.rs
-│   └── apps.rs             ← 독에 고정할 앱 목록 (바 모양은 seon-theme 의 dock 값)
+│   ├── apps.rs             ← 독에 고정할 앱 목록과 아이콘 (치수는 seon-theme 의 dock 값)
+│   ├── geometry.rs         커서를 따라 커지는 계산
+│   ├── art.rs              아이콘 SVG → 픽셀
+│   └── bar.rs              독 위젯
 └── compositor/src/
     ├── main.rs             진입점, 이벤트 루프
     ├── state.rs            전역 상태 Seon, 프로그램 실행(spawn)
@@ -44,13 +52,14 @@ seonOS/
     ├── input.rs            키보드/마우스 → 단축키 or 앱으로 전달
     ├── backend/
     │   └── winit.rs        기존 데스크탑 위 창으로 실행 (개발용)
-    ├── ipc.rs              패널에 포커스 변경 알림 (유닉스 소켓)
+    ├── ipc.rs              셸 UI 와 통신 (유닉스 소켓)
     ├── settings.rs         설정 파일 변경 감지 → 반영
     ├── decorations/        서버측 타이틀바: mod.rs (버튼 배치·클릭), draw.rs (SVG → 텍스처)
     ├── render/             화면 그리기 (백엔드와 무관)
-    │   ├── mod.rs          레이어·창 순서대로 그리기, 메뉴 나타나는 애니메이션
-    │   ├── blur.rs/.frag   반투명 블러 (가우시안 + 둥근 모서리)
-    │   ├── wallpaper.rs/.frag  바탕화면 그라데이션 (팔레트 색)
+    │   ├── mod.rs          레이어·창 순서대로 그리기
+    │   ├── plate.rs/.frag  셸 UI 의 반투명 판 (모양, 채도), 메뉴·제어센터가 나타나고 사라지는 애니메이션
+    │   ├── blur.rs/.frag   판 뒤 블러 (가우시안)
+    │   ├── wallpaper.rs    바탕화면 그림 (화면에 맞춰 줄이기, 겹쳐 바꾸기)
     │   ├── shadow.rs/.frag 창·독·메뉴 그림자 + 창 테두리
     │   └── rounded.rs/.frag    창 본문 둥근 모서리
     ├── handlers/           Wayland 프로토콜 (프로토콜 하나 = 파일 하나)
@@ -76,7 +85,7 @@ seonOS/
 pub struct Volume { level: u8 }
 
 impl Module for Volume {
-    fn tick(&mut self) { /* 1초마다: 상태 읽기 */ }
+    fn system(&mut self, s: &System) { /* 기기 상태가 바뀔 때: 필요한 값 꺼내기 */ }
     // fn update(&mut self, msg: &Message) -> Task<Message>  ← Focus 등 이벤트가 필요하면
     fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {
         Some(fx.text(0, format!("음량 {}%", self.level)).into())
@@ -115,7 +124,28 @@ impl Module for Volume {
 
 ## 독 앱 추가하기
 
-`dock/src/apps.rs` 의 `APPS` 에 한 줄 추가. 아이콘은 테마 이름(예: `firefox`)으로 찾고, 없으면 첫 글자로 표시.
+`dock/src/apps.rs` 의 `APPS` 에 하나 추가: 이름, 아이콘(64×64 SVG 조각), 실행할 명령 후보, 창의 app_id(실행 점).
+
+- 커서를 올리면 가까운 아이콘일수록 커진다. 곡선과 거리는 `theme` 의 `dock::MAGNIFY`, `REACH`
+- 아이콘은 매 크기·위치마다 SVG 에서 새로 그려서 커지는 동안에도 또렷하다 (`art.rs`)
+- 실행 점: 컴포지터가 열린 창의 app_id 목록을 IPC 로 알려준다
+
+## 제어센터 (`panel/src/control/`, `panel/src/system/`)
+
+상단바의 Wi-Fi·Bluetooth·배터리 알약을 누르면 열린다. 바깥을 누르거나 Esc 로 닫힌다.
+
+| 항목 | 연결 |
+|---|---|
+| Wi-Fi 켜고 끄기, 목록, 연결 | NetworkManager (D-Bus) |
+| Bluetooth 켜고 끄기, 페어링된 기기 연결 | BlueZ (D-Bus) |
+| 배터리, 남은 시간 | UPower. 없으면 `/sys/class/power_supply` |
+| 전원 모드 | power-profiles-daemon / tuned-ppd |
+| 밝기 | `/sys/class/backlight` 읽기, logind 로 바꾸기 |
+| 소리 | PipeWire (`wpctl`) |
+
+- 기기나 서비스가 없으면 그 항목은 숨기거나 "장치 없음"으로 흐리게 (가상 머신)
+- Wi-Fi 비밀번호는 D-Bus 로만 전달한다. 로그·명령줄·파일에 남기지 않고, 저장은 NetworkManager 가 한다
+- 새 기기 추가 = `system/` 에 파일 하나: `Service` 를 구현하면 신호 듣기·다시 읽기·재접속은 `serve` 가 한다
 
 ## 디자인 (`design/`, `theme/`)
 
@@ -130,27 +160,26 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 | 버튼·세그먼트·스위치·칩·입력·슬라이더·카드·메뉴·글자 | `ui/src/*.rs` (`cargo run -p seon-ui --example gallery [-- light]`) |
 | 호버·누름·선택 애니메이션 | `ui/src/surface.rs` + `motion.rs` (seon-anim, 설정의 애니메이션 끄기 반영) |
 | 반투명 재질 + 블러 | 앱은 `material` 색, 블러는 컴포지터 `blur.rs` |
-| 바탕화면 그라데이션 | 컴포지터 `wallpaper.frag` (팔레트의 `wallpaper`) |
+| 바탕화면 그림 | `wallpapers/images/`, 그리기는 컴포지터 `wallpaper.rs` |
+| 독, 제어센터 치수 | `theme/src/lib.rs` 의 `dock`, `control` |
 | 창 그림자·테두리·둥근 모서리 | 컴포지터 `shadow.frag`, `rounded.frag` |
 
 주의: iced 의 `svg` 위젯은 반투명 선을 어둡게 그린다 (알파를 두 번 곱함). 아이콘은 `seon_ui::icon` 을 쓴다.
 반투명 배경은 창 배경색이 아니라 위젯(container)으로 칠해야 컴포지터와 알파 방식이 맞는다.
 
-글꼴은 **Pretendard** (한글 11,172자 전부, SIL OFL 1.1 — 무료, 앱에 넣어 배포 가능).
+글꼴은 **원티드 산스** (한글 11,172자 전부, SIL OFL 1.1 — 무료, 앱에 넣어 배포 가능). 굵기는 450 / 550 / 650 / 750.
 `theme/fonts/` 의 파일을 각 앱 바이너리에 넣어서 시스템에 설치 안 돼 있어도 똑같이 보인다.
-
-독 바 모서리는 초타원(지수 `dock::CORNER`): 원을 잘라 붙인 모서리보다 곡선이 부드럽게 이어진다.
-컴포지터 블러(`blur.frag`)도 같은 지수로 잘라서 모양이 맞는다.
 
 ## 설정 (`config/`, `settings/`)
 
-`~/.config/seonos/settings.conf` 한 파일. 설정 앱이 저장하면 컴포지터·패널·독이 1초 안에 반영.
+`~/.config/seonos/settings.conf` 한 파일. 설정 앱이나 제어센터가 저장하면 컴포지터·패널·독이 바로 반영 (inotify).
 
 | 키 | 기본값 | 효과 |
 |---|---|---|
 | `mode` | dark | 색 모드. `dark` / `light` (설정 앱, 패널, 독, 타이틀바, 바탕화면, GTK 앱) |
+| `wallpaper` | flute | 바탕화면. `flute` 골유리 / `leaves` 잎 / `sea` 수평선. 밝은·어두운 짝은 `mode` 를 따라간다 |
 | `blur` | true | 패널·독·메뉴 뒤 블러 (컴포지터) + 배경 투명도 (패널·독) |
-| `animations` | true | 패널 페이드, 부품 호버·선택, 메뉴 나타나기 |
+| `animations` | true | 패널 페이드, 부품 호버·선택, 메뉴·제어센터, 독 확대, 배경 바꾸기. 끄면 모두 즉시 |
 | `scale` | 1.0 | 화면 배율 (HiDPI) |
 | `buttons` | left | 창 버튼 위치. `left` = macOS (닫기·최소화·최대화), `right` = Windows (최소화·최대화·닫기) |
 
@@ -158,10 +187,16 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 
 ## 블러 동작 방식 (`compositor/src/render/blur.rs`)
 
-1. 블러 대상 레이어(패널·독·런처) **아래 장면**(창 + 배경)을 1/4 크기 텍스처에 그림
-2. 그 텍스처를 가우시안 셰이더로 흐리게 + 둥근 모서리로 잘라서 레이어 바로 뒤에 그림
+1. 셸 UI **아래 장면**(창 + 배경)을 1/4 크기 텍스처에 그림
+2. 가로·세로 가우시안으로 흐리게 (CSS `blur(28px)`)
+3. 판마다 그 텍스처를 잘라 채도를 올리고(`saturate(1.7)`) 둥근 모서리로 잘라 레이어 바로 뒤에 그림
 
-대상과 모서리 반경은 `blur.rs` 의 `TARGETS` (레이어 namespace 기준).
+판의 모양은 셸 UI 가 그리기 직전에 IPC `shape` 로 알려준다 → 독처럼 크기가 계속 바뀌어도 블러·그림자·클릭 영역이 같은 프레임에 바뀐다.
+모양을 알리지 않는 레이어(패널, 메뉴)는 표면 전체가 판이다 (`plate.rs`).
+
+## 언제 그리나
+
+바뀐 게 있을 때만 그린다: 창이나 셸 UI 가 새 그림을 냄, 설정이 바뀜, 애니메이션이 진행 중. 가만히 있으면 컴포지터도 셸 UI 도 쉰다.
 
 ## 창 타이틀바 (`compositor/src/decorations/`)
 
@@ -200,9 +235,13 @@ s.retarget(500.0, Instant::now());                // 속도 유지하며 이어�
 ```bash
 # 의존성 (Debian/Ubuntu)
 sudo apt install libxkbcommon-dev libwayland-dev foot fuzzel
+# 의존성 (Fedora)
+sudo dnf install libxkbcommon-devel wayland-devel mesa-libEGL-devel foot fuzzel
 
-# 기존 데스크탑 안에서 창으로 실행
-cargo run -- -c foot
+# 기존 데스크탑 안에서 창으로 실행 (패널·독·설정까지 모두 빌드한 뒤)
+cargo build && cargo run -p seon-compositor
+# 앱 하나를 같이 띄우려면
+cargo run -p seon-compositor -- -c foot
 ```
 
 | 단축키          | 동작              |

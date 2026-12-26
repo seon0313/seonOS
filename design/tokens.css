@@ -4,10 +4,10 @@
  *     + Material 3 (시드 색에서 나온 톤 팔레트, 알약 버튼, 큰 둥근 모서리, 상태 레이어)
  */
 /* 글꼴: 앱과 같은 파일 (theme/fonts, SIL OFL 1.1) */
-@font-face { font-family: "Pretendard"; font-weight: 400; src: url("../theme/fonts/Pretendard-Regular.otf"); }
-@font-face { font-family: "Pretendard"; font-weight: 500; src: url("../theme/fonts/Pretendard-Medium.otf"); }
-@font-face { font-family: "Pretendard"; font-weight: 600; src: url("../theme/fonts/Pretendard-SemiBold.otf"); }
-@font-face { font-family: "Pretendard"; font-weight: 700; src: url("../theme/fonts/Pretendard-Bold.otf"); }
+@font-face { font-family: "Wanted Sans"; font-weight: 400; src: url("../theme/fonts/WantedSans-Regular.ttf"); }
+@font-face { font-family: "Wanted Sans"; font-weight: 500; src: url("../theme/fonts/WantedSans-Medium.ttf"); }
+@font-face { font-family: "Wanted Sans"; font-weight: 600; src: url("../theme/fonts/WantedSans-SemiBold.ttf"); }
+@font-face { font-family: "Wanted Sans"; font-weight: 700; src: url("../theme/fonts/WantedSans-Bold.ttf"); }
 
 :root {
   /* ── 시드 색 하나에서 나온 톤 (M3 tonal palette) ─────────────── */
@@ -59,7 +59,7 @@
   --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.35);
 
   /* ── 글꼴: 본문은 macOS 크기(13), 제목은 M3 처럼 또렷하게 ───── */
-  --font: "Pretendard", sans-serif;
+  --font: "Wanted Sans", sans-serif;
   --fs-caption: 11px;
   --fs-body: 13px;
   --fs-title: 15px;
