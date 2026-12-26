@@ -1,4 +1,8 @@
-//! 반투명 블러: 레이어 뒤 장면을 작게 그린 뒤(1차 블러) 가우시안 셰이더로 흐리게 + 둥근 모서리.
+//! 반투명 재질 뒤 블러 (CSS `backdrop-filter: blur(28px) saturate(1.7)` 와 같은 모양).
+//!
+//! 1. 셸 레이어 아래 장면을 1/4 크기 텍스처에 그린다 (`capture`)
+//! 2. 가로·세로로 한 번씩 가우시안 (blur.frag)
+//! 3. 판마다 그 텍스처에서 잘라 채도를 올리고 둥근 모서리로 자른다 (`patch`, plate.frag)
 
 use smithay::{
     backend::{
@@ -6,93 +10,94 @@ use smithay::{
         renderer::{
             damage::OutputDamageTracker,
             element::{texture::TextureRenderElement, Id, Kind},
-            gles::{element::TextureShaderElement, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
-            Bind, Offscreen, Renderer,
+            gles::{element::TextureShaderElement, GlesError, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType},
+            Bind, Color32F, Frame, Offscreen, Renderer, Texture,
         },
     },
-    desktop::{layer_map_for_output, LayerSurface},
     output::Output,
-    utils::{Physical, Point, Rectangle, Scale, Size, Transform},
+    utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
-use super::{Elem, BG_COLOR};
+use super::{plate::Plate, Elem};
 
-
-/// 블러를 받을 레이어와 모양. 레이어 앱 쪽 배경 모양과 맞춘다 (seon-theme)
-pub struct Target {
-    namespace: &'static str,
-    radius: f32,
-    /// 모서리 곡선 지수: 2 = 원호, 클수록 스쿼클에 가까움
-    corner: f32,
-}
-
-const TARGETS: &[Target] = &[
-    Target { namespace: "seon-panel", radius: 0.0, corner: 2.0 },
-    Target { namespace: "seon-dock", radius: seon_theme::dock::RADIUS, corner: seon_theme::dock::CORNER },
-    Target { namespace: "seon-menu", radius: seon_theme::radius::MD, corner: 2.0 },
-    Target { namespace: "launcher", radius: 12.0, corner: 2.0 },
-];
-/// 장면을 몇 분의 1 크기로 그릴지 (클수록 더 흐리고 빠름)
+/// 장면을 몇 분의 1 크기로 그릴지
 const DOWNSCALE: f64 = 4.0;
-
-pub fn target(layer: &LayerSurface) -> Option<&'static Target> {
-    TARGETS.iter().find(|t| t.namespace == layer.namespace())
-}
+/// 번짐 (논리 픽셀, CSS blur() 의 값)
+const SIGMA: f64 = 28.0;
 
 pub struct Blur {
-    program: GlesTexProgram,
-    texture: Option<GlesTexture>,
+    gauss: GlesTexProgram,
+    plate: GlesTexProgram,
+    /// 장면 → (가로) → 중간 → (세로) → 장면
+    textures: Option<[GlesTexture; 2]>,
 }
 
 impl Blur {
     pub fn new(renderer: &mut GlesRenderer) -> Self {
+        let vec2 = |name| UniformName::new(name, UniformType::_2f);
+        let gauss = renderer.compile_custom_texture_shader(include_str!("blur.frag"), &[vec2("step"), vec2("texel")]).expect("blur shader");
         let uniforms = [
-            UniformName::new("texel", UniformType::_2f),
+            vec2("texel"),
+            UniformName::new("area", UniformType::_4f),
+            vec2("size"),
             UniformName::new("rect", UniformType::_4f),
-            UniformName::new("size", UniformType::_2f),
             UniformName::new("radius", UniformType::_1f),
-            UniformName::new("corner", UniformType::_1f),
         ];
-        let program = renderer.compile_custom_texture_shader(include_str!("blur.frag"), &uniforms).expect("blur shader");
-        Self { program, texture: None }
+        let plate = renderer.compile_custom_texture_shader(include_str!("plate.frag"), &uniforms).expect("plate shader");
+        Self { gauss, plate, textures: None }
     }
 
-    /// 블러 재료: 아래 장면을 1/DOWNSCALE 크기 텍스처에 그린다
+    /// 아래 장면을 작게 그려서 흐리게 해 둔다
     pub fn capture(
         &mut self,
         renderer: &mut GlesRenderer,
         output: &Output,
+        clear: Color32F,
         below: impl FnOnce(&mut GlesRenderer, Scale<f64>) -> Vec<Elem>,
     ) {
         let full = output.current_mode().unwrap().size;
-        let small: Size<i32, Physical> = ((full.w as f64 / DOWNSCALE) as i32, (full.h as f64 / DOWNSCALE) as i32).into();
-        let scale = Scale::from(output.current_scale().fractional_scale() / DOWNSCALE);
-
-        let size_matches = self.texture.as_ref().is_some_and(|t| smithay::backend::renderer::Texture::size(t) == small.to_logical(1).to_buffer(1, Transform::Normal));
-        if !size_matches {
-            self.texture = renderer.create_buffer(Fourcc::Abgr8888, small.to_logical(1).to_buffer(1, Transform::Normal)).ok();
+        let small: Size<i32, Buffer> = (((full.w as f64 / DOWNSCALE) as i32).max(1), ((full.h as f64 / DOWNSCALE) as i32).max(1)).into();
+        if self.textures.as_ref().is_none_or(|t| t[0].size() != small) {
+            let mut make = || renderer.create_buffer(Fourcc::Abgr8888, small).ok();
+            self.textures = make().zip(make()).map(|(a, b)| [a, b]);
         }
-        let Some(texture) = self.texture.as_mut() else { return };
+        let Some([scene, half]) = self.textures.as_mut() else { return };
 
+        let scale = Scale::from(output.current_scale().fractional_scale() / DOWNSCALE);
         let elems = below(renderer, scale);
-        let Ok(mut target) = renderer.bind(texture) else { return };
-        let _ = OutputDamageTracker::new(small, scale, Transform::Normal).render_output(renderer, &mut target, 0, &elems, BG_COLOR);
+        let physical: Size<i32, Physical> = (small.w, small.h).into();
+        {
+            let Ok(mut target) = renderer.bind(scene) else { return };
+            let _ = OutputDamageTracker::new(physical, scale, Transform::Normal).render_output(renderer, &mut target, 0, &elems, clear);
+        }
+        // 표본 29개가 ±3σ 를 덮는 간격
+        let step = SIGMA * scale.x * 3.0 / 14.0;
+        let (x, y) = ((step / small.w as f64) as f32, (step / small.h as f64) as f32);
+        let done = pass(&self.gauss, renderer, scene, half, (x, 0.0)).and_then(|_| pass(&self.gauss, renderer, half, scene, (0.0, y)));
+        if let Err(e) = done {
+            tracing::warn!("blur failed: {e}");
+        }
     }
 
-    /// 레이어 뒤에 깔 흐린 조각. 블러 대상이 아니면 None. alpha < 1 이면 나타나는 중 (레이어와 같이 움직임)
-    pub fn patch(&self, renderer: &GlesRenderer, output: &Output, layer: &LayerSurface, alpha: f32) -> Option<TextureShaderElement> {
-        let target = target(layer)?;
-        let texture = self.texture.clone()?;
-        let geo = layer_map_for_output(output).layer_geometry(layer)?;
+    /// 판 뒤에 깔 흐린 조각
+    pub fn patch(&self, renderer: &GlesRenderer, output: &Output, plate: &Plate) -> Option<TextureShaderElement> {
+        let texture = self.textures.as_ref()?[0].clone();
         let scale = output.current_scale().fractional_scale();
-        let tex_size = smithay::backend::renderer::Texture::size(&texture);
-
-        // 레이어 영역 → 작은 텍스처 안의 좌표
+        let bounds = plate.bounds(0.0);
         let k = scale / DOWNSCALE;
-        let src = Rectangle::new((geo.loc.x as f64 * k, geo.loc.y as f64 * k).into(), (geo.size.w as f64 * k, geo.size.h as f64 * k).into());
-        let mut loc: Point<f64, Physical> = geo.loc.to_f64().to_physical(Scale::from(scale));
-        loc.y -= ((1.0 - alpha) as f64 * super::SLIDE * scale).round();
+        let src = Rectangle::new((bounds.loc.x as f64 * k, bounds.loc.y as f64 * k).into(), (bounds.size.w as f64 * k, bounds.size.h as f64 * k).into());
+        let loc: Point<f64, Physical> = bounds.loc.to_f64().to_physical(Scale::from(scale));
 
+        let (tw, th) = (texture.size().w as f32, texture.size().h as f32);
+        let r = plate.rect;
+        let s = scale as f32;
+        let uniforms = vec![
+            Uniform::new("texel", (1.0 / tw, 1.0 / th)),
+            Uniform::new("area", (src.loc.x as f32 / tw, src.loc.y as f32 / th, src.size.w as f32 / tw, src.size.h as f32 / th)),
+            Uniform::new("size", (bounds.size.w as f32 * s, bounds.size.h as f32 * s)),
+            Uniform::new("rect", ((r.x - bounds.loc.x as f32) * s, (r.y - bounds.loc.y as f32) * s, r.w * s, r.h * s)),
+            Uniform::new("radius", plate.radius * s),
+        ];
         let inner = TextureRenderElement::from_static_texture(
             Id::new(),
             renderer.context_id(),
@@ -100,20 +105,25 @@ impl Blur {
             texture,
             1,
             Transform::Normal,
-            Some(alpha),
+            Some(plate.alpha),
             Some(src),
-            Some(geo.size),
+            Some(bounds.size),
             None,
             Kind::Unspecified,
         );
-        let (tw, th) = (tex_size.w as f32, tex_size.h as f32);
-        let uniforms = vec![
-            Uniform::new("texel", (1.0 / tw, 1.0 / th)),
-            Uniform::new("rect", (src.loc.x as f32 / tw, src.loc.y as f32 / th, src.size.w as f32 / tw, src.size.h as f32 / th)),
-            Uniform::new("size", (geo.size.w as f32 * scale as f32, geo.size.h as f32 * scale as f32)),
-            Uniform::new("radius", target.radius * scale as f32),
-            Uniform::new("corner", target.corner),
-        ];
-        Some(TextureShaderElement::new(inner, self.program.clone(), uniforms))
+        Some(TextureShaderElement::new(inner, self.plate.clone(), uniforms))
     }
+}
+
+/// from 을 한 방향으로 흐리게 해서 to 에
+fn pass(program: &GlesTexProgram, renderer: &mut GlesRenderer, from: &GlesTexture, to: &mut GlesTexture, step: (f32, f32)) -> Result<(), GlesError> {
+    let size = from.size();
+    let area: Rectangle<i32, Physical> = Rectangle::from_size((size.w, size.h).into());
+    let mut target = renderer.bind(to)?;
+    let mut frame = renderer.render(&mut target, area.size, Transform::Normal)?;
+    let src = Rectangle::from_size(size).to_f64();
+    let uniforms = [Uniform::new("step", step), Uniform::new("texel", (1.0 / size.w as f32, 1.0 / size.h as f32))];
+    frame.render_texture_from_to(from, src, area, &[area], &[area], Transform::Normal, 1.0, Some(program), &uniforms)?;
+    let _ = frame.finish()?;
+    Ok(())
 }

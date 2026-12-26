@@ -33,6 +33,7 @@ impl PointerGrab<Seon> for MoveSurfaceGrab {
         let new_location = self.initial_window_location.to_f64() + delta;
         data.space
             .map_element(self.window.clone(), new_location.to_i32_round(), true);
+        data.redraw();
     }
 
     fn relative_motion(

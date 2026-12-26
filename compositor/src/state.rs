@@ -1,4 +1,4 @@
-use std::{ffi::OsString, sync::Arc};
+use std::{collections::HashMap, ffi::OsString, sync::Arc};
 
 use smithay::{
     desktop::{PopupManager, Space, Window},
@@ -36,8 +36,17 @@ pub struct Seon {
     pub space: Space<Window>,
     pub popups: PopupManager,
     pub seat: Seat<Self>,
-    /// 패널 등에 포커스 변경 알림
+    /// 셸 UI(패널, 독)와 통신
     pub ipc: crate::ipc::Ipc,
+    /// 레이어 이름 → 재질 판 모양. 앱이 새로 알린 모양은 next 에 있다가 그 레이어의 다음 프레임과 함께 옮겨진다
+    pub shapes: HashMap<String, seon_ipc::Shape>,
+    pub next_shapes: HashMap<String, seon_ipc::Shape>,
+    /// 다음에 다시 그려야 하나 (`redraw`). 아무것도 안 바뀌면 그리지 않는다
+    pub dirty: bool,
+    /// 메뉴 바깥을 눌러 닫은 클릭: 뗄 때도 앱에 전달하지 않는다
+    pub swallow_release: bool,
+    /// 마우스가 컴포지터 창 밖에 있나
+    pub pointer_outside: bool,
     /// 연결된 GTK 앱들 (메뉴바 숨김 여부를 다시 알리기 위해)
     pub gtk_shells: Vec<crate::handlers::gtk_shell::GtkShell1>,
     pub loop_handle: smithay::reexports::calloop::LoopHandle<'static, Self>,
@@ -84,6 +93,11 @@ impl Seon {
             popups: PopupManager::default(),
             seat,
             ipc: Default::default(),
+            shapes: Default::default(),
+            next_shapes: Default::default(),
+            dirty: true,
+            swallow_release: false,
+            pointer_outside: false,
             gtk_shells: vec![],
             loop_handle: event_loop.handle(),
             minimized: vec![],
@@ -102,6 +116,11 @@ impl Seon {
             settings: Default::default(),
             display_handle: dh,
         }
+    }
+
+    /// 화면에 보이는 게 바뀌었다 → 이번 이벤트 처리가 끝나면 다시 그린다
+    pub fn redraw(&mut self) {
+        self.dirty = true;
     }
 
     /// 이 컴포지터 안에서 프로그램 실행

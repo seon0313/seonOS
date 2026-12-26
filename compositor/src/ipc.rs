@@ -1,11 +1,14 @@
-//! 셸 UI(패널 등)에 포커스 변경을 알리는 유닉스 소켓 서버. 형식은 seon-ipc 크레이트.
+//! 셸 UI(패널, 독)와 주고받는 유닉스 소켓 서버. 형식은 seon-ipc 크레이트.
+//!
+//!   보내기: 포커스된 앱, 열려 있는 창 목록
+//!   받기:   앱 메뉴를 패널이 띄우는지, 레이어 안 재질 판의 모양, 레이어 숨기기/다시 보이기
 
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::Mutex;
 
-use seon_ipc::{Focus, MenuAddress};
+use seon_ipc::{Focus, MenuAddress, Request};
 use smithay::{
     reexports::{
         calloop::{generic::Generic, EventLoop, Interest, Mode, PostAction},
@@ -19,11 +22,14 @@ use crate::Seon;
 #[derive(Default)]
 pub struct Ipc {
     clients: Vec<Client>,
-    last: Focus,
+    focus: Focus,
+    windows: Vec<String>,
 }
 
 struct Client {
     stream: UnixStream,
+    /// 아직 줄이 끝나지 않은 부분
+    buffer: Vec<u8>,
     /// 앱 메뉴를 대신 띄우는 클라이언트(패널)인가
     shows_menu: bool,
 }
@@ -32,6 +38,10 @@ impl Ipc {
     /// 앱 메뉴를 띄우는 패널이 연결돼 있나 → 앱은 자기 메뉴바를 숨겨도 된다
     pub fn menu_shown(&self) -> bool {
         self.clients.iter().any(|c| c.shows_menu)
+    }
+
+    fn broadcast(&mut self, line: &str) {
+        self.clients.retain_mut(|c| c.stream.write_all(line.as_bytes()).is_ok());
     }
 }
 
@@ -48,9 +58,10 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, wayland_display: &str) {
             while let Ok((mut stream, _)) = listener.accept() {
                 let _ = stream.set_nonblocking(true);
                 let Ok(reader) = stream.try_clone() else { continue };
-                if stream.write_all(state.ipc.last.to_line().as_bytes()).is_ok() {
+                let now = state.ipc.focus.to_line() + &seon_ipc::windows_line(&state.ipc.windows);
+                if stream.write_all(now.as_bytes()).is_ok() {
                     let fd = stream.as_raw_fd();
-                    state.ipc.clients.push(Client { stream, shows_menu: false });
+                    state.ipc.clients.push(Client { stream, buffer: vec![], shows_menu: false });
                     watch_client(state, reader, fd);
                 }
             }
@@ -59,32 +70,63 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, wayland_display: &str) {
         .unwrap();
 }
 
-/// 클라이언트가 보내는 줄을 읽는다. 연결이 끊기면 목록에서 뺀다
+/// 클라이언트가 보내면 읽는다. 연결이 끊기면 목록에서 뺀다
 fn watch_client(state: &mut Seon, reader: UnixStream, fd: RawFd) {
     let handle = state.loop_handle.clone();
     handle
-        .insert_source(Generic::new(reader, Interest::READ, Mode::Level), move |_, stream, state| {
-            let mut buf = [0u8; 256];
-            let closed = match (&**stream).read(&mut buf) {
-                Ok(0) => true,
-                Ok(n) => {
-                    if String::from_utf8_lossy(&buf[..n]).contains(seon_ipc::SHOWS_MENU.trim()) {
-                        state.ipc.clients.iter_mut().filter(|c| c.stream.as_raw_fd() == fd).for_each(|c| c.shows_menu = true);
-                    }
-                    false
-                }
-                Err(e) => e.kind() != ErrorKind::WouldBlock,
-            };
-            if closed {
-                state.ipc.clients.retain(|c| c.stream.as_raw_fd() != fd);
-            }
-            state.update_gtk_capabilities();
-            Ok(if closed { PostAction::Remove } else { PostAction::Continue })
+        .insert_source(Generic::new(reader, Interest::READ, Mode::Level), move |_, _, state| {
+            state.read_ipc();
+            let alive = state.ipc.clients.iter().any(|c| c.stream.as_raw_fd() == fd);
+            Ok(if alive { PostAction::Continue } else { PostAction::Remove })
         })
         .unwrap();
 }
 
+impl Client {
+    /// 도착한 줄을 모두 꺼낸다. 연결이 끊겼으면 Err
+    fn read(&mut self, out: &mut Vec<Request>) -> Result<(), ()> {
+        let mut chunk = [0u8; 4096];
+        let result = loop {
+            match self.stream.read(&mut chunk) {
+                Ok(0) => break Err(()),
+                Ok(n) => self.buffer.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => break Ok(()),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(_) => break Err(()),
+            }
+        };
+        if let Some(end) = self.buffer.iter().rposition(|&b| b == b'\n') {
+            let lines: Vec<u8> = self.buffer.drain(..=end).collect();
+            let requests: Vec<Request> = String::from_utf8_lossy(&lines).lines().filter_map(Request::from_line).collect();
+            self.shows_menu |= requests.contains(&Request::ShowsMenu);
+            out.extend(requests);
+        }
+        result
+    }
+}
+
 impl Seon {
+    /// 셸 UI 가 보낸 것을 모두 처리. 레이어가 새 프레임을 낼 때도 먼저 부른다
+    /// (셸 UI 는 모양을 먼저 보내고 그리므로, 판 모양과 그림이 같은 프레임에 바뀐다)
+    pub fn read_ipc(&mut self) {
+        let menu_shown = self.ipc.menu_shown();
+        let mut requests = vec![];
+        self.ipc.clients.retain_mut(|c| c.read(&mut requests).is_ok());
+        for request in requests {
+            match request {
+                Request::ShowsMenu => {}
+                Request::Shape(layer, shape) => {
+                    self.next_shapes.insert(layer, shape);
+                }
+                Request::Hide(layer) => self.set_layer_hidden(&layer, true),
+                Request::Show(layer) => self.set_layer_hidden(&layer, false),
+            }
+        }
+        if menu_shown != self.ipc.menu_shown() {
+            self.update_gtk_capabilities();
+        }
+    }
+
     /// 키보드 포커스가 바뀌었거나 앱 메뉴 주소가 바뀌면 호출.
     /// 레이어(런처 등)로 간 포커스는 무시 → 패널은 마지막 앱을 계속 표시
     pub fn broadcast_focus(&mut self, surface: Option<&WlSurface>) {
@@ -93,12 +135,20 @@ impl Seon {
             Some(s) if self.window_for_surface(s).is_some() => focus_info(s),
             Some(_) => return,
         };
-        if focus == self.ipc.last {
-            return;
+        if focus != self.ipc.focus {
+            self.ipc.broadcast(&focus.to_line());
+            self.ipc.focus = focus;
         }
-        let line = focus.to_line();
-        self.ipc.clients.retain_mut(|c| c.stream.write_all(line.as_bytes()).is_ok());
-        self.ipc.last = focus;
+    }
+
+    /// 창이 열리거나 닫히면 호출 (독의 실행 점)
+    pub fn broadcast_windows(&mut self) {
+        let windows = self.space.elements().chain(self.minimized.iter().map(|(w, _)| w));
+        let ids: Vec<String> = windows.filter_map(|w| Some(focus_info(w.toplevel()?.wl_surface()).app_id)).filter(|id| !id.is_empty()).collect();
+        if ids != self.ipc.windows {
+            self.ipc.broadcast(&seon_ipc::windows_line(&ids));
+            self.ipc.windows = ids;
+        }
     }
 }
 

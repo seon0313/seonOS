@@ -12,6 +12,8 @@ seon-config = { path = "../config" }
 seon-icons = { path = "../icons" }
 seon-theme = { path = "../theme" }
 seon-anim = { path = "../anim" }
+# 바탕화면 JPEG 풀기
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 # 타이틀바 SVG → 픽셀 (seon-icons 아이콘 + 제목 글자)
 resvg = "0.45"
 # gtk-shell 프로토콜 코드 생성용 (protocols/gtk-shell.xml)

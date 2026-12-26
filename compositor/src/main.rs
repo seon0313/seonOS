@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let display: Display<Seon> = Display::new()?;
     let mut state = Seon::new(&mut event_loop, display);
 
-    backend::winit::init(&mut event_loop, &mut state)?;
+    let request_redraw = backend::winit::init(&mut event_loop, &mut state)?;
     settings::init(&mut event_loop, &mut state);
 
     for cmd in AUTOSTART {
@@ -51,6 +51,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     tracing::info!("WAYLAND_DISPLAY={:?}", state.socket_name);
-    event_loop.run(None, &mut state, |_| {})?;
+    event_loop.run(None, &mut state, |state| {
+        state.space.refresh();
+        state.popups.cleanup();
+        // 바뀐 게 있을 때만 그린다
+        if state.dirty {
+            request_redraw();
+        }
+        let _ = state.display_handle.flush_clients();
+    })?;
     Ok(())
 }

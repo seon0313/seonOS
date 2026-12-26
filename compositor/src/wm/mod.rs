@@ -7,13 +7,16 @@ pub use actions::is_maximized;
 pub use move_grab::MoveSurfaceGrab;
 
 use smithay::{
-    desktop::{layer_map_for_output, Window, WindowSurfaceType},
+    desktop::{layer_map_for_output, LayerMap, LayerSurface, Window, WindowSurfaceType},
     reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Logical, Point, Serial, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
 
-use crate::{decorations, Seon};
+use crate::{decorations, render::plate::fade, Seon};
+
+/// 바깥을 누르면 닫히는 레이어
+const POPUPS: &[&str] = &["seon-menu", "seon-control"];
 
 impl Seon {
     /// 새 창이 열렸을 때 위치 결정 (지금은 계단식 배치)
@@ -81,10 +84,44 @@ impl Seon {
     fn focusable_layer_at(&self, pos: Point<f64, Logical>) -> Option<WlSurface> {
         let map = layer_map_for_output(self.space.outputs().next()?);
         [Layer::Overlay, Layer::Top].into_iter().find_map(|layer| {
-            map.layer_under(layer, pos)
+            self.layer_at(&map, layer, pos)
                 .filter(|l| l.can_receive_keyboard_focus())
                 .map(|l| l.wl_surface().clone())
         })
+    }
+
+    /// 좌표 아래 레이어. 앱이 모양을 알려준 레이어(독, 제어센터)는 보이는 부분만 친다 → 투명한 곳은 아래 창으로
+    fn layer_at<'a>(&self, map: &'a LayerMap, layer: Layer, pos: Point<f64, Logical>) -> Option<&'a LayerSurface> {
+        map.layers_on(layer).rev().find(|l| {
+            let Some(geo) = map.layer_geometry(l).filter(|_| !fade(l).borrow().hidden) else { return false };
+            let p = pos - geo.loc.to_f64();
+            match self.shapes.get(l.namespace()) {
+                Some(shape) => shape.input.iter().any(|r| r.contains(p.x, p.y)),
+                None => l.surface_under(p, WindowSurfaceType::ALL).is_some(),
+            }
+        })
+    }
+
+    /// 열려 있는 메뉴나 제어센터 (바깥을 누르면 닫히는 레이어)
+    fn popup(&self) -> Option<LayerSurface> {
+        let map = layer_map_for_output(self.space.outputs().next()?);
+        let popup = map.layers_on(Layer::Overlay).rev().find(|l| POPUPS.contains(&l.namespace()) && !fade(l).borrow().hidden).cloned();
+        popup
+    }
+
+    /// 메뉴·제어센터가 열려 있고, 좌표가 그 밖인가 (상단바는 예외: 다른 메뉴로 바로 옮겨 갈 수 있게)
+    pub fn covered_by_popup(&self, pos: Point<f64, Logical>) -> bool {
+        let Some(popup) = self.popup() else { return false };
+        let map = layer_map_for_output(self.space.outputs().next().unwrap());
+        let hit = [Layer::Overlay, Layer::Top].into_iter().find_map(|l| self.layer_at(&map, l, pos));
+        !hit.is_some_and(|l| *l == popup || l.namespace() == "seon-panel")
+    }
+
+    /// 키보드 포커스를 창으로 돌려준다 → 메뉴·제어센터는 포커스를 잃으면 스스로 닫는다
+    pub fn dismiss_popup(&mut self) {
+        if let Some(popup) = self.popup() {
+            self.set_layer_hidden(popup.namespace(), true);
+        }
     }
 
     /// 맨 위 창에 포커스 (창이나 런처가 닫혔을 때). 창이 없으면 포커스 해제
@@ -105,7 +142,7 @@ impl Seon {
     pub fn top_layer_at(&self, pos: Point<f64, Logical>) -> bool {
         let Some(output) = self.space.outputs().next() else { return false };
         let map = layer_map_for_output(output);
-        [Layer::Overlay, Layer::Top].into_iter().any(|l| map.layer_under(l, pos).is_some())
+        [Layer::Overlay, Layer::Top].into_iter().any(|l| self.layer_at(&map, l, pos).is_some())
     }
 
     pub fn close_focused(&mut self) {
@@ -126,7 +163,7 @@ impl Seon {
 
         let layer_hit = |layer| {
             let local = pos - output_loc.to_f64();
-            let l = map.layer_under(layer, local)?;
+            let l = self.layer_at(&map, layer, local)?;
             let geo = map.layer_geometry(l)?;
             l.surface_under(local - geo.loc.to_f64(), WindowSurfaceType::ALL)
                 .map(|(s, p)| (s, (p + geo.loc + output_loc).to_f64()))

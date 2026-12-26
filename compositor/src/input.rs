@@ -7,7 +7,7 @@ use smithay::{
         keyboard::FilterResult,
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
-    utils::SERIAL_COUNTER,
+    utils::{Logical, Point, SERIAL_COUNTER},
 };
 
 use crate::{
@@ -23,16 +23,26 @@ impl Seon {
                 let Some(output) = self.space.outputs().next() else { return };
                 let geo = self.space.output_geometry(output).unwrap();
                 let pos = event.position_transformed(geo.size) + geo.loc.to_f64();
-                // 타이틀바 위면 앱 대신 컴포지터가 마우스를 받는다
-                self.deco_hover = self.titlebar_at(pos);
-                let under = if self.deco_hover.is_some() { None } else { self.surface_under(pos) };
-                let pointer = self.seat.get_pointer().unwrap();
-                pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time: event.time_msec() });
-                pointer.frame(self);
+                self.pointer_moved(pos, event.time_msec());
             }
             InputEvent::PointerButton { event } => {
+                // 나간 줄 알았는데 아직 안에 있었다
+                if self.pointer_outside {
+                    let pos = self.seat.get_pointer().unwrap().current_location();
+                    self.pointer_moved(pos, event.time_msec());
+                }
                 let serial = SERIAL_COUNTER.next_serial();
                 let pointer = self.seat.get_pointer().unwrap();
+                if event.state() == ButtonState::Released && std::mem::take(&mut self.swallow_release) {
+                    return;
+                }
+                // 메뉴나 제어센터의 바깥을 누르면 닫기만 한다
+                if event.state() == ButtonState::Pressed && self.covered_by_popup(pointer.current_location()) {
+                    self.swallow_release = true;
+                    self.dismiss_popup();
+                    return;
+                }
+                self.redraw(); // 포커스가 바뀌면 타이틀바 색도 바뀐다
                 // 클릭하면 그 아래 표면에 포커스 (wm 모듈의 정책)
                 if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {
                     let pos = pointer.current_location();
@@ -63,6 +73,40 @@ impl Seon {
         }
     }
 
+    fn pointer_moved(&mut self, pos: Point<f64, Logical>, time: u32) {
+        self.pointer_outside = false;
+        // 메뉴나 제어센터가 열려 있으면 그 아래 것들은 반응하지 않는다
+        let blocked = self.covered_by_popup(pos);
+        // 타이틀바 위면 앱 대신 컴포지터가 마우스를 받는다
+        let hover = if blocked { None } else { self.titlebar_at(pos) };
+        self.set_deco_hover(hover);
+        let under = if blocked || self.deco_hover.is_some() { None } else { self.surface_under(pos) };
+        let pointer = self.seat.get_pointer().unwrap();
+        pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
+        pointer.frame(self);
+    }
+
+    /// 마우스가 컴포지터 창 밖으로 나감
+    pub fn pointer_left(&mut self) {
+        let pointer = self.seat.get_pointer().unwrap();
+        if pointer.is_grabbed() {
+            return;
+        }
+        self.pointer_outside = true;
+        self.set_deco_hover(None);
+        let time = self.start_time.elapsed().as_millis() as u32;
+        let location = pointer.current_location();
+        pointer.motion(self, None, &MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time });
+        pointer.frame(self);
+    }
+
+    fn set_deco_hover(&mut self, hover: Option<(smithay::desktop::Window, crate::decorations::Hit)>) {
+        if self.deco_hover != hover {
+            self.deco_hover = hover;
+            self.redraw();
+        }
+    }
+
     fn on_key<I: InputBackend>(&mut self, event: I::KeyboardKeyEvent) {
         let keyboard = self.seat.get_keyboard().unwrap();
         let pressed = event.state() == KeyState::Pressed;
@@ -81,7 +125,11 @@ impl Seon {
             },
         );
 
-        match action.flatten() {
+        let action = action.flatten();
+        if action.is_some() {
+            self.redraw();
+        }
+        match action {
             Some(Action::Spawn(cmd)) => self.spawn(cmd),
             Some(Action::CloseWindow) => self.close_focused(),
             Some(Action::Minimize) => {

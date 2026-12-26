@@ -1,10 +1,8 @@
-//! 시스템 설정(seon-config) 반영. 설정 앱이 파일을 저장하면 1초 안에 적용된다.
-
-use std::time::Duration;
+//! 시스템 설정(seon-config) 반영. 설정 앱이나 제어센터가 파일을 저장하면 바로 적용된다.
 
 use seon_config::{ButtonSide, Mode, Settings};
 use smithay::reexports::calloop::{
-    timer::{TimeoutAction, Timer},
+    channel::{channel, Event},
     EventLoop,
 };
 
@@ -14,14 +12,14 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) {
     state.apply_settings(Settings::load());
     state.apply_gtk_buttons();
     state.apply_gtk_mode();
+    let (changed, inbox) = channel();
+    seon_config::watch(move |new| changed.send(new).is_ok());
     event_loop
         .handle()
-        .insert_source(Timer::immediate(), |_, _, state| {
-            let new = Settings::load();
-            if new != state.settings {
+        .insert_source(inbox, |event, _, state| {
+            if let Event::Msg(new) = event {
                 state.apply_settings(new);
             }
-            TimeoutAction::ToDuration(Duration::from_secs(1))
         })
         .unwrap();
 }
@@ -33,7 +31,8 @@ impl Seon {
         }
         let buttons_changed = new.buttons != self.settings.buttons;
         let mode_changed = new.mode != self.settings.mode;
-        self.settings = new; // blur, 버튼 위치, 색 모드 등은 그릴 때 이 값을 읽는다
+        self.settings = new; // blur, 버튼 위치, 색 모드, 바탕화면 등은 그릴 때 이 값을 읽는다
+        self.redraw();
         if buttons_changed {
             self.apply_gtk_buttons();
         }

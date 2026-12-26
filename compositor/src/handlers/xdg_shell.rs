@@ -27,7 +27,13 @@ impl XdgShellHandler for Seon {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.minimized.retain(|(w, _)| w.toplevel() != Some(&surface));
+        self.redraw();
         self.focus_top_window();
+        self.broadcast_windows();
+    }
+
+    fn app_id_changed(&mut self, _: ToplevelSurface) {
+        self.broadcast_windows();
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _: PositionerState) {
