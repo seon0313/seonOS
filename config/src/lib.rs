@@ -25,7 +25,12 @@ pub struct Settings {
     pub mode: Mode,
     /// 바탕화면 그림 (밝은·어두운 짝은 mode 를 따라간다)
     pub wallpaper: Wallpaper,
+    /// 글자 입력기를 켜는 명령 (비우면 안 켠다). 바꾸면 다음에 시작할 때부터
+    pub input_method: String,
 }
+
+/// 함께 들어 있는 한글 입력기
+pub const INPUT_METHOD: &str = "seon-ime";
 
 /// Left = macOS 식 (왼쪽: 닫기, 최소화, 최대화), Right = Windows 식 (오른쪽: 최소화, 최대화, 닫기)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -37,7 +42,7 @@ pub enum ButtonSide {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { blur: true, animations: true, scale: 1.0, buttons: ButtonSide::Left, mode: Mode::Dark, wallpaper: Wallpaper::Flute }
+        Self { blur: true, animations: true, scale: 1.0, buttons: ButtonSide::Left, mode: Mode::Dark, wallpaper: Wallpaper::Flute, input_method: INPUT_METHOD.into() }
     }
 }
 
@@ -85,6 +90,7 @@ impl Settings {
                 "animations" => s.animations = v == "true",
                 "scale" => s.scale = v.parse().unwrap_or(1.0f64).clamp(0.5, 4.0),
                 "wallpaper" => s.wallpaper = Wallpaper::from_id(v),
+                "input_method" => s.input_method = v.into(),
                 "mode" => s.mode = if v == "light" { Mode::Light } else { Mode::Dark },
                 "buttons" => s.buttons = if v == "right" { ButtonSide::Right } else { ButtonSide::Left },
                 _ => {}
@@ -101,7 +107,8 @@ impl std::fmt::Display for Settings {
         writeln!(f, "scale = {}", self.scale)?;
         writeln!(f, "buttons = {}", if self.buttons == ButtonSide::Right { "right" } else { "left" })?;
         writeln!(f, "mode = {}", if self.mode == Mode::Light { "light" } else { "dark" })?;
-        writeln!(f, "wallpaper = {}", self.wallpaper.id())
+        writeln!(f, "wallpaper = {}", self.wallpaper.id())?;
+        writeln!(f, "input_method = {}", self.input_method)
     }
 }
 
@@ -147,7 +154,7 @@ fn watch_dir(reload: &mut impl FnMut() -> bool) -> std::io::Result<()> {
 
 #[test]
 fn roundtrip() {
-    let s = Settings { blur: false, animations: true, scale: 1.5, buttons: ButtonSide::Right, mode: Mode::Light, wallpaper: Wallpaper::Sea };
+    let s = Settings { blur: false, animations: true, scale: 1.5, buttons: ButtonSide::Right, mode: Mode::Light, wallpaper: Wallpaper::Sea, input_method: "fcitx5 --replace".into() };
     assert_eq!(Settings::parse(&s.to_string()), s);
     assert_eq!(Settings::parse("garbage\nscale = x"), Settings::default());
 }

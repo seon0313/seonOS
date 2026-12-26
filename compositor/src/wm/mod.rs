@@ -49,7 +49,7 @@ impl Seon {
     pub fn focus_window(&mut self, window: &Window, serial: Serial) {
         self.space.raise_element(window, true);
         let surface = window.toplevel().unwrap().wl_surface().clone();
-        self.seat.get_keyboard().unwrap().set_focus(self, Some(surface), serial);
+        self.set_keyboard_focus(Some(surface), serial);
         for w in self.space.elements() {
             w.toplevel().unwrap().send_pending_configure();
         }
@@ -57,10 +57,8 @@ impl Seon {
 
     /// 좌표 아래의 창 / 레이어(바, 독 등)에 포커스
     pub fn focus_at(&mut self, pos: Point<f64, Logical>, serial: Serial) {
-        let keyboard = self.seat.get_keyboard().unwrap();
-
         if let Some(surface) = self.focusable_layer_at(pos) {
-            keyboard.set_focus(self, Some(surface), serial);
+            self.set_keyboard_focus(Some(surface), serial);
             return;
         }
         // 바·독을 눌러도 포커스는 그대로 (앱 메뉴를 누르는 동안 앱이 포커스를 잃지 않게)
@@ -134,7 +132,7 @@ impl Seon {
 
     /// 키보드 포커스 해제. smithay 는 해제 때 focus_changed 를 안 불러서 패널에 직접 알린다
     pub fn clear_focus(&mut self) {
-        self.seat.get_keyboard().unwrap().set_focus(self, None, SERIAL_COUNTER.next_serial());
+        self.set_keyboard_focus(None, SERIAL_COUNTER.next_serial());
         self.broadcast_focus(None);
     }
 

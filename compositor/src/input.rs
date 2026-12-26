@@ -48,6 +48,9 @@ impl Seon {
                     self.dismiss_popup();
                     return;
                 }
+                if event.state() == ButtonState::Pressed {
+                    self.finish_composing();
+                }
                 self.redraw(); // 포커스가 바뀌면 타이틀바 색도 바뀐다
                 // 클릭하면 그 아래 표면에 포커스 (wm 모듈의 정책)
                 if event.state() == ButtonState::Pressed && !pointer.is_grabbed() {

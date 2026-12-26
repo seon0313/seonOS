@@ -7,6 +7,7 @@
 //!   appmenu     - Qt/KDE 앱 메뉴(파일, 편집...)의 D-Bus 주소
 //!   gtk_shell   - GTK 앱 메뉴의 D-Bus 주소
 //!   scale       - HiDPI 배율 알림
+//!   text_input  - 글자 입력기(한글)와 앱의 입력 칸 잇기
 //!   (이 파일)   - seat(입력), data_device(클립보드), output, viewporter(HiDPI 스케일)
 
 pub mod appmenu;
@@ -15,6 +16,7 @@ mod decoration;
 pub mod gtk_shell;
 mod scale;
 mod layer_shell;
+pub mod text_input;
 mod xdg_shell;
 
 use smithay::{

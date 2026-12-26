@@ -91,7 +91,7 @@ impl Seon {
         if layer.cached_state().keyboard_interactivity == KeyboardInteractivity::Exclusive {
             let keyboard = self.seat.get_keyboard().unwrap();
             if keyboard.current_focus().as_ref() != Some(surface) {
-                keyboard.set_focus(self, Some(surface.clone()), SERIAL_COUNTER.next_serial());
+                self.set_keyboard_focus(Some(surface.clone()), SERIAL_COUNTER.next_serial());
             }
         }
     }
@@ -105,7 +105,7 @@ impl Seon {
             if hidden && focused {
                 self.focus_top_window();
             } else if !hidden && !focused && layer.can_receive_keyboard_focus() {
-                keyboard.set_focus(self, Some(layer.wl_surface().clone()), SERIAL_COUNTER.next_serial());
+                self.set_keyboard_focus(Some(layer.wl_surface().clone()), SERIAL_COUNTER.next_serial());
             }
         }
         self.redraw();

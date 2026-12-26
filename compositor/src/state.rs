@@ -20,7 +20,10 @@ use smithay::{
             xdg::{decoration::XdgDecorationState, XdgShellState},
         },
         shm::ShmState,
+        input_method::InputMethodManagerState,
         socket::ListeningSocketSource,
+        text_input::TextInputManagerState,
+        virtual_keyboard::VirtualKeyboardManagerState,
         viewporter::ViewporterState,
         fractional_scale::FractionalScaleManagerState,
     },
@@ -46,6 +49,8 @@ pub struct Seon {
     pub dirty: bool,
     /// 포인터만 말고 화면 내용도 바뀌었나 (포인터만 움직였으면 판 뒤 블러는 다시 만들지 않는다)
     pub scene_dirty: bool,
+    /// 입력기와 앱 사이에서 글자의 순서 지키기
+    pub relay: crate::handlers::text_input::Relay,
     /// 마우스 포인터의 모양
     pub cursor: crate::cursor::Cursor,
     /// 메뉴 바깥을 눌러 닫은 클릭: 뗄 때도 앱에 전달하지 않는다
@@ -90,6 +95,10 @@ impl Seon {
         crate::ipc::init(event_loop, &socket_name.to_string_lossy());
         crate::handlers::appmenu::init(&dh);
         crate::handlers::gtk_shell::init(&dh);
+        // 글자 입력기 (handlers/text_input.rs)
+        TextInputManagerState::new::<Self>(&dh);
+        InputMethodManagerState::new::<Self, _>(&dh, |_| true);
+        VirtualKeyboardManagerState::new::<Self, _>(&dh, |_| true);
 
         Self {
             start_time: std::time::Instant::now(),
@@ -103,6 +112,7 @@ impl Seon {
             next_shapes: Default::default(),
             dirty: true,
             scene_dirty: true,
+            relay: Default::default(),
             cursor: Default::default(),
             swallow_release: false,
             pointer_outside: false,
@@ -144,7 +154,13 @@ impl Seon {
         // 같은 폴더의 seonOS 바이너리 우선 (cargo run 으로 실행해도 seon-panel 등을 찾도록)
         let local = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(bin))).filter(|p| p.exists());
         let bin = local.map_or(bin.into(), |p| p.into_os_string());
-        match std::process::Command::new(bin).args(parts).env("WAYLAND_DISPLAY", &self.socket_name).envs(crate::cursor::theme::env()).spawn() {
+        let mut command = std::process::Command::new(bin);
+        command.args(parts).env("WAYLAND_DISPLAY", &self.socket_name).envs(crate::cursor::theme::env());
+        // 바깥 데스크톱의 입력기로 바로 이어지지 않게 (seonOS 안에서는 Wayland 로만)
+        for name in ["GTK_IM_MODULE", "QT_IM_MODULE", "QT_IM_MODULES", "XMODIFIERS"] {
+            command.env_remove(name);
+        }
+        match command.spawn() {
             // 종료된 자식 프로세스 회수 (좀비 방지)
             Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
             Err(e) => tracing::warn!("failed to spawn {cmd}: {e}"),

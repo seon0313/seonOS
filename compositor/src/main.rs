@@ -43,7 +43,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     settings::init(&mut event_loop, &mut state);
 
     cursor::theme::export();
-    for cmd in AUTOSTART {
+    let input_method = state.settings.input_method.clone();
+    for cmd in AUTOSTART.iter().copied().chain([input_method.as_str()]) {
         state.spawn(cmd);
     }
 
