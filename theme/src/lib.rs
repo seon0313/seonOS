@@ -4,7 +4,7 @@
 
 pub mod palette;
 mod shape;
-pub use palette::{Palette, Shadow, Wallpaper};
+pub use palette::{Palette, Shadow};
 pub use shape::superellipse_rect;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,6 +51,8 @@ pub mod color {
     pub const CLOSE: Rgba = Rgba(0xff, 0x5f, 0x57, 1.0);
     pub const MINIMIZE: Rgba = Rgba(0xfe, 0xbc, 0x2e, 1.0);
     pub const MAXIMIZE: Rgba = Rgba(0x28, 0xc8, 0x40, 1.0);
+    /// 호버·누름 막 (제어센터, 상단바). 투명도는 상태에 따라 0.16 / 0.26
+    pub const TOUCH: Rgba = Rgba(140, 145, 175, 1.0);
 }
 
 /// 모서리 반경
@@ -63,15 +65,18 @@ pub mod radius {
     pub const FULL: f32 = 999.0; // 버튼, 스위치 (알약)
 }
 
-/// 글꼴: Pretendard (한글 11,172자 전부 + 라틴). SIL OFL 1.1 — 앱에 넣어 배포 가능 (fonts/OFL.txt)
+/// 글꼴: 원티드 산스 (한글 11,172자 전부 + 라틴). SIL OFL 1.1 — 앱에 넣어 배포 가능 (fonts/OFL.txt)
+///
+/// 화면에서 살짝 두껍게 보이도록 가변 글꼴에서 450 / 550 / 650 / 750 굵기를 뽑아
+/// Normal / Medium / Semibold / Bold 자리에 넣었다 (fonts/README.md). 앱은 평소처럼 네 굵기 이름만 쓰면 된다
 pub mod font {
-    pub const FAMILY: &str = "Pretendard";
+    pub const FAMILY: &str = "Wanted Sans";
     /// 앱 바이너리에 넣어서 시스템에 글꼴이 없어도 똑같이 보이게 한다
     pub const FILES: &[&[u8]] = &[
-        include_bytes!("../fonts/Pretendard-Regular.otf"),
-        include_bytes!("../fonts/Pretendard-Medium.otf"),
-        include_bytes!("../fonts/Pretendard-SemiBold.otf"),
-        include_bytes!("../fonts/Pretendard-Bold.otf"),
+        include_bytes!("../fonts/WantedSans-Regular.ttf"),
+        include_bytes!("../fonts/WantedSans-Medium.ttf"),
+        include_bytes!("../fonts/WantedSans-SemiBold.ttf"),
+        include_bytes!("../fonts/WantedSans-Bold.ttf"),
     ];
     #[cfg(feature = "iced")]
     pub const DEFAULT: iced::Font = iced::Font::with_name(FAMILY);
@@ -87,16 +92,29 @@ pub mod font {
     pub const HEADLINE: f32 = 22.0;
 }
 
-/// 독 (컴포지터 블러도 같은 모양으로 잘라야 해서 여기 둔다)
+/// 독
 pub mod dock {
-    pub const ICON: f32 = 52.0;
-    pub const PADDING: f32 = 14.0;
-    pub const GAP: f32 = 10.0;
+    pub const ICON: f32 = 48.0;
+    pub const PADDING: f32 = 8.0;
+    pub const GAP: f32 = 8.0;
     pub const HEIGHT: f32 = ICON + 2.0 * PADDING;
-    /// 높이의 절반 = 최대로 둥글게
-    pub const RADIUS: f32 = HEIGHT / 2.0;
-    /// 모서리 곡선 지수. 2 = 원호, 4 = 스쿼클. CSS superellipse(1.3) = 2^1.3
-    pub const CORNER: f32 = 2.46;
+    pub const RADIUS: f32 = 20.0;
+    /// 화면 아래와의 간격
+    pub const MARGIN: f32 = 6.0;
+    /// 커서 아래 아이콘이 커지는 정도와, 옆 아이콘까지 영향을 주는 거리
+    pub const MAGNIFY: f32 = 0.45;
+    pub const REACH: f32 = 140.0;
+}
+
+/// 제어센터
+pub mod control {
+    pub const WIDTH: f32 = 352.0;
+    pub const PADDING: f32 = 10.0;
+    /// 카드 사이 간격
+    pub const GAP: f32 = 8.0;
+    pub const RADIUS: f32 = 24.0;
+    /// 안쪽 카드 모서리
+    pub const CARD: f32 = 14.0;
 }
 
 /// 창 타이틀바

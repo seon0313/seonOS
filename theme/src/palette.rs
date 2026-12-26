@@ -23,6 +23,8 @@ pub struct Palette {
     pub outline: Rgba,
     /// macOS 식 얇은 테두리
     pub hairline: Rgba,
+    /// 독의 구분선
+    pub separator: Rgba,
 
     /// 반투명 재질: 패널·독 / 메뉴 / 블러가 꺼졌을 때
     pub material: Rgba,
@@ -32,12 +34,14 @@ pub struct Palette {
     /// 상태 레이어 (M3): 호버 / 누름
     pub hover: Rgba,
     pub pressed: Rgba,
+    /// 열려 있는 것 (제어센터가 열린 동안 상단바 상태 알약)
+    pub active: Rgba,
 
-    /// 창 그림자 (큰 것 + 가까운 것) / 떠 있는 것(메뉴, 독)
+    /// 창 그림자 (큰 것 + 가까운 것) / 떠 있는 것(메뉴, 제어센터) / 독 / 이름표
     pub shadow_window: [Shadow; 2],
     pub shadow_float: Shadow,
-
-    pub wallpaper: Wallpaper,
+    pub shadow_dock: Shadow,
+    pub shadow_tip: Shadow,
 }
 
 /// CSS box-shadow: 0 {y}px {blur}px {color}
@@ -46,14 +50,6 @@ pub struct Shadow {
     pub y: f32,
     pub blur: f32,
     pub color: Rgba,
-}
-
-/// 바탕화면: 바탕색 위에 부드러운 원형 그라데이션 3개 (design/desktop.html)
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Wallpaper {
-    pub base: Rgba,
-    /// (중심 x, 중심 y — 화면 비율 0~1, 반경 x, 반경 y — 화면 비율, 색)
-    pub blobs: [(f32, f32, f32, f32, Rgba); 3],
 }
 
 const fn hex(v: u32) -> Rgba {
@@ -76,21 +72,17 @@ pub const DARK: Palette = Palette {
     on_surface_variant: hex(0xa9aab6),
     outline: hex(0x8d8e99),
     hairline: Rgba(255, 255, 255, 0.08),
+    separator: Rgba(255, 255, 255, 0.16),
     material: Rgba(30, 31, 40, 0.58),
     material_strong: Rgba(36, 37, 46, 0.78),
     material_solid: Rgba(30, 31, 40, 0.96),
     hover: Rgba(0xe4, 0xe2, 0xea, 0.08),
     pressed: Rgba(0xe4, 0xe2, 0xea, 0.12),
+    active: Rgba(0xe4, 0xe2, 0xea, 0.2),
     shadow_window: [Shadow { y: 24.0, blur: 60.0, color: Rgba(0, 0, 0, 0.45) }, Shadow { y: 2.0, blur: 8.0, color: Rgba(0, 0, 0, 0.3) }],
     shadow_float: Shadow { y: 12.0, blur: 32.0, color: Rgba(0, 0, 0, 0.35) },
-    wallpaper: Wallpaper {
-        base: hex(0x15161c),
-        blobs: [
-            (0.15, 0.20, 0.625, 0.667, hex(0x3a3f8f)),
-            (0.85, 0.80, 0.556, 0.667, hex(0x2c6b78)),
-            (0.70, 0.10, 0.486, 0.556, hex(0x6b3a78)),
-        ],
-    },
+    shadow_dock: Shadow { y: 4.0, blur: 16.0, color: Rgba(0, 0, 0, 0.22) },
+    shadow_tip: Shadow { y: 1.0, blur: 4.0, color: Rgba(0, 0, 0, 0.14) },
 };
 
 pub const LIGHT: Palette = Palette {
@@ -109,19 +101,15 @@ pub const LIGHT: Palette = Palette {
     on_surface_variant: hex(0x5d5e69),
     outline: hex(0x767680),
     hairline: Rgba(0, 0, 0, 0.08),
+    separator: Rgba(0, 0, 0, 0.16),
     material: Rgba(246, 245, 251, 0.62),
     material_strong: Rgba(250, 249, 255, 0.82),
     material_solid: Rgba(246, 245, 251, 0.97),
     hover: Rgba(27, 27, 33, 0.06),
     pressed: Rgba(27, 27, 33, 0.10),
+    active: Rgba(27, 27, 33, 0.15),
     shadow_window: [Shadow { y: 24.0, blur: 60.0, color: Rgba(30, 30, 60, 0.22) }, Shadow { y: 2.0, blur: 8.0, color: Rgba(30, 30, 60, 0.12) }],
     shadow_float: Shadow { y: 12.0, blur: 32.0, color: Rgba(30, 30, 60, 0.18) },
-    wallpaper: Wallpaper {
-        base: hex(0xe9e8f2),
-        blobs: [
-            (0.15, 0.20, 0.625, 0.667, hex(0xb9c0f5)),
-            (0.85, 0.80, 0.556, 0.667, hex(0xa9dbe0)),
-            (0.70, 0.10, 0.486, 0.556, hex(0xe2c3ea)),
-        ],
-    },
+    shadow_dock: Shadow { y: 4.0, blur: 16.0, color: Rgba(30, 30, 60, 0.14) },
+    shadow_tip: Shadow { y: 1.0, blur: 4.0, color: Rgba(0, 0, 0, 0.14) },
 };
