@@ -1,15 +1,80 @@
 //! 컴포지터 ↔ 셸 UI 통신.
 //! 유닉스 소켓에 한 줄 = 메시지 하나, 필드는 탭으로 구분.
 //!
-//! 컴포지터 → 셸 UI:
+//! 컴포지터 → 셸 UI (`Event`):
 //!   focus <TAB> app_id <TAB> title <TAB> menu_kind <TAB> menu_service <TAB> menu_path
-//! 셸 UI → 컴포지터:
+//!   windows <TAB> app_id <TAB> app_id ...   (열려 있는 창. 최소화된 것도 포함)
+//! 셸 UI → 컴포지터 (`Request`):
 //!   shows-menu   (앱 메뉴를 대신 띄우는 클라이언트. 연결된 동안 앱은 자기 메뉴바를 숨긴다)
+//!   shape <TAB> 레이어 이름 <TAB> 마우스를 받는 곳 <TAB> 재질 판들   (shape.rs)
+//!   show | hide <TAB> 레이어 이름   (창을 없애기 전에 사라지는 애니메이션)
+//!
+//! 셸 UI 쪽 연결은 client.rs 가 맡는다.
+
+pub mod client;
+pub mod shape;
+pub use shape::{Plate, Rect, Shade, Shape};
 
 use std::path::PathBuf;
 
-/// 패널이 접속하자마자 보내는 줄
-pub const SHOWS_MENU: &str = "shows-menu\n";
+/// 컴포지터가 보내는 것
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    Focus(Focus),
+    /// 열려 있는 창들의 app_id
+    Windows(Vec<String>),
+}
+
+impl Event {
+    pub fn from_line(line: &str) -> Option<Self> {
+        match line.trim_end_matches('\n').split_once('\t') {
+            Some(("windows", ids)) => Some(Self::Windows(ids.split('\t').filter(|s| !s.is_empty()).map(Into::into).collect())),
+            _ => Focus::from_line(line).map(Self::Focus),
+        }
+    }
+}
+
+pub fn windows_line(ids: &[String]) -> String {
+    let ids: Vec<String> = ids.iter().map(|s| s.replace(['\t', '\n'], " ")).collect();
+    format!("windows\t{}\n", ids.join("\t"))
+}
+
+/// 셸 UI 가 보내는 것
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    ShowsMenu,
+    /// 이 레이어의 재질 판 모양과 마우스를 받는 곳. 레이어의 다음 프레임부터 적용된다
+    Shape(String, Shape),
+    /// 사라지는 애니메이션 시작 (끝나면 셸 UI 가 창을 없앤다)
+    Hide(String),
+    /// 사라지는 중이면 되돌리기
+    Show(String),
+}
+
+impl Request {
+    pub fn to_line(&self) -> String {
+        match self {
+            Self::ShowsMenu => "shows-menu\n".into(),
+            Self::Shape(layer, shape) => format!("shape\t{layer}\t{shape}\n"),
+            Self::Hide(layer) => format!("hide\t{layer}\n"),
+            Self::Show(layer) => format!("show\t{layer}\n"),
+        }
+    }
+
+    pub fn from_line(line: &str) -> Option<Self> {
+        let (kind, rest) = line.split_once('\t').unwrap_or((line, ""));
+        match kind {
+            "shows-menu" => Some(Self::ShowsMenu),
+            "hide" => Some(Self::Hide(rest.into())),
+            "show" => Some(Self::Show(rest.into())),
+            "shape" => {
+                let (layer, shape) = rest.split_once('\t')?;
+                Some(Self::Shape(layer.into(), Shape::parse(shape)?))
+            }
+            _ => None,
+        }
+    }
+}
 
 /// $XDG_RUNTIME_DIR/seonos-<WAYLAND_DISPLAY>.sock
 pub fn socket_path() -> PathBuf {
@@ -59,7 +124,7 @@ impl Focus {
             (_, MenuKind::Gtk) => "gtk",
             (_, MenuKind::Dbusmenu) => "dbusmenu",
         };
-        let fields = [&self.app_id, &self.title, kind, &m.service, &m.path, &m.app_path, &m.window_path].map(|s| clean(s));
+        let fields = [&self.app_id, &self.title, kind, &m.service, &m.path, &m.app_path, &m.window_path].map(clean);
         format!("focus\t{}\n", fields.join("\t"))
     }
 
@@ -94,4 +159,19 @@ fn roundtrip() {
     assert_eq!(back.title, "a b");
     assert_eq!(back.menu, f.menu);
     assert_eq!(Focus::from_line(&Focus::default().to_line()), Some(Focus::default()));
+}
+
+#[test]
+fn requests() {
+    let shape = Shape {
+        input: vec![Rect::new(0.0, 60.5, 410.0, 70.0)],
+        plates: vec![Plate { rect: Rect::new(1.0, 2.0, 3.25, 4.0), radius: 20.0, shade: Shade::Dock }],
+    };
+    for r in [Request::ShowsMenu, Request::Shape("seon-dock".into(), shape), Request::Shape("a".into(), Shape::default()), Request::Hide("b".into())] {
+        assert_eq!(Request::from_line(r.to_line().trim_end_matches('\n')), Some(r));
+    }
+    assert_eq!(Request::from_line("shape\ta\t1,2\tx"), None);
+    let ids = vec!["foot".to_string(), "firefox".into()];
+    assert_eq!(Event::from_line(&windows_line(&ids)), Some(Event::Windows(ids)));
+    assert_eq!(Event::from_line(&windows_line(&[])), Some(Event::Windows(vec![])));
 }
