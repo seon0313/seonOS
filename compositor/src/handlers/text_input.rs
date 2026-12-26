@@ -6,6 +6,7 @@
 //! 이어 주는 일은 smithay 가 하고, 여기서는
 //!   - 입력기가 띄우는 창(한자 후보 등)의 자리를 정하고
 //!   - 글자의 순서가 바뀌지 않게 한다 (`Relay`)
+//!
 //! 기본 입력기는 ime/ (seon-ime). 단축키는 입력기보다 먼저 컴포지터가 받는다 (input.rs).
 
 use std::collections::HashMap;
@@ -110,6 +111,11 @@ impl Seon {
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.current_focus() != surface {
             self.finish_composing();
+        }
+        // 다른 곳으로 가면 런처는 닫힌다
+        if self.launcher && surface != self.dock().map(|l| l.wl_surface().clone()) {
+            self.launcher = false;
+            self.broadcast_launcher();
         }
         keyboard.set_focus(self, surface, serial);
     }

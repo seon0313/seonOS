@@ -42,8 +42,9 @@ impl WlrLayerShellHandler for Seon {
                 map.unmap_layer(&layer);
             }
         }
+        self.launcher &= self.dock().is_some();
         self.redraw();
-        // 런처가 닫히면 이전 창으로 포커스 복귀 (포커스를 가졌던 레이어일 때만)
+        // 메뉴가 닫히면 이전 창으로 포커스 복귀 (포커스를 가졌던 레이어일 때만)
         let focus = self.seat.get_keyboard().unwrap().current_focus();
         if focus.is_none_or(|f| &f == surface.wl_surface() || !f.is_alive()) {
             self.focus_top_window();

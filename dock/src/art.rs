@@ -8,7 +8,7 @@ use iced::Rectangle;
 use resvg::{tiny_skia, usvg};
 use seon_theme::superellipse_rect;
 
-use crate::apps::{Icon, APPS};
+use crate::apps::APPS;
 
 pub struct Art {
     /// (보통, 누른 모습)
@@ -24,11 +24,11 @@ type Key = (usize, bool, i32, i32, i32);
 const RADIUS: f32 = 21.8;
 const CORNER: f32 = 3.1;
 
-fn svg(icon: &Icon, pressed: bool) -> String {
+/// 바탕색 + 그림 + 테두리 → 판 하나 (런처의 아이콘도 같은 모양)
+pub fn svg(base: &str, line: &str, art: &str, pressed: bool) -> String {
     let tile = superellipse_rect(64.0, 64.0, RADIUS, CORNER);
     // 테두리는 선이 아니라 바깥 - 안쪽 모양으로 칠한다 (1픽셀보다 가는 선은 자리가 어긋나게 그려진다)
     let inner = superellipse_rect(62.0, 62.0, RADIUS - 1.0, CORNER);
-    let Icon { base, art, edge: line } = icon;
     // 누르는 동안 살짝 어둡게 (밝기 0.82)
     let shade = if pressed { format!(r#"<path d="{tile}" fill="black" fill-opacity="0.18"/>"#) } else { String::new() };
     format!(
@@ -36,10 +36,19 @@ fn svg(icon: &Icon, pressed: bool) -> String {
     )
 }
 
+/// premultiplied → 보통 알파
+pub fn straight(pixmap: &tiny_skia::Pixmap) -> Vec<u8> {
+    let rgba = pixmap.pixels().iter().flat_map(|p| {
+        let c = p.demultiply();
+        [c.red(), c.green(), c.blue(), c.alpha()]
+    });
+    rgba.collect()
+}
+
 impl Art {
     pub fn new() -> Self {
         let parse = |s: String| usvg::Tree::from_str(&s, &usvg::Options::default()).expect("dock icon svg");
-        let trees = APPS.iter().map(|a| (parse(svg(&a.icon, false)), parse(svg(&a.icon, true)))).collect();
+        let trees = APPS.iter().map(|a| [false, true].map(|p| parse(svg(a.icon.base, a.icon.edge, a.icon.art, p))).into()).collect();
         Self { trees, cache: HashMap::new() }
     }
 
@@ -56,12 +65,7 @@ impl Art {
             let mut pixmap = tiny_skia::Pixmap::new(w.max(1), h.max(1)).unwrap();
             let k = px(qs) / 64.0;
             resvg::render(tree, tiny_skia::Transform::from_row(k, 0.0, 0.0, k, px(key.3), px(key.4)), &mut pixmap.as_mut());
-            // premultiplied → 보통 알파
-            let rgba = pixmap.pixels().iter().flat_map(|p| {
-                let c = p.demultiply();
-                [c.red(), c.green(), c.blue(), c.alpha()]
-            });
-            (Handle::from_rgba(w.max(1), h.max(1), rgba.collect::<Vec<u8>>()), 0)
+            (Handle::from_rgba(w.max(1), h.max(1), straight(&pixmap)), 0)
         });
         *unused = 0;
         // 렌더러가 소수점을 버리므로 아주 조금 안쪽으로

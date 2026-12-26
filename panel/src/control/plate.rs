@@ -75,7 +75,7 @@ impl<M> Widget<M, Theme, Renderer> for Plate<'_, M> {
     fn draw(&self, tree: &Tree, r: &mut Renderer, theme: &Theme, _: &renderer::Style, layout: Layout<'_>, cursor: mouse::Cursor, viewport: &Rectangle) {
         let b = layout.bounds();
         let rect = Rect::new(b.x, b.y, b.width, b.height);
-        client::set_shape(super::LAYER, Shape { input: vec![rect], plates: vec![Glass { rect, radius: RADIUS, shade: Shade::Float }] });
+        client::set_shape(super::LAYER, Shape { input: vec![rect], plates: vec![Glass { rect, radius: RADIUS, shade: Shade::Float, lift: 0.0 }] });
 
         let p = seon_ui::palette(theme);
         let material = p.material_solid.mix(p.material_strong, tree.state.downcast_ref::<Tween>().get(Instant::now()));

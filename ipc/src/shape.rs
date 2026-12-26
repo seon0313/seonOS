@@ -39,6 +39,8 @@ pub struct Plate {
     pub rect: Rect,
     pub radius: f32,
     pub shade: Shade,
+    /// 그림자가 떠 있는 것(Float) 쪽으로 간 정도, 0..1 (독이 런처로 자라는 동안)
+    pub lift: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -48,15 +50,15 @@ pub struct Shape {
     pub plates: Vec<Plate>,
 }
 
-/// `x,y,w,h;… <TAB> x,y,w,h,r,종류;…`
+/// `x,y,w,h;… <TAB> x,y,w,h,r,종류,뜬 정도;…`
 impl fmt::Display for Shape {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         for r in &self.input {
             write!(f, "{},{},{},{};", r.x, r.y, r.w, r.h)?;
         }
         write!(f, "\t")?;
-        for Plate { rect: r, radius, shade } in &self.plates {
-            write!(f, "{},{},{},{},{radius},{};", r.x, r.y, r.w, r.h, *shade as u8)?;
+        for Plate { rect: r, radius, shade, lift } in &self.plates {
+            write!(f, "{},{},{},{},{radius},{},{lift};", r.x, r.y, r.w, r.h, *shade as u8)?;
         }
         Ok(())
     }
@@ -71,9 +73,9 @@ impl Shape {
             _ => None,
         });
         let plates = plates.split_terminator(';').map(|p| match numbers(p)?[..] {
-            [x, y, w, h, radius, shade] => {
+            [x, y, w, h, radius, shade, lift] => {
                 let shade = [Shade::Float, Shade::Dock, Shade::Tip].into_iter().find(|s| *s as u8 as f32 == shade)?;
-                Some(Plate { rect: Rect::new(x, y, w, h), radius, shade })
+                Some(Plate { rect: Rect::new(x, y, w, h), radius, shade, lift })
             }
             _ => None,
         });

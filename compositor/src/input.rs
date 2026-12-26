@@ -164,6 +164,7 @@ impl Seon {
         }
         match action {
             Some(Action::Spawn(cmd)) => self.spawn(cmd),
+            Some(Action::Launcher) => self.set_launcher(!self.launcher),
             Some(Action::CloseWindow) => self.close_focused(),
             Some(Action::Minimize) => {
                 if let Some(w) = self.focused_window() {

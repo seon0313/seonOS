@@ -1,7 +1,7 @@
 //! 셸 레이어의 반투명 판: 어디에, 어떤 모양으로 블러와 그림자를 깔지, 지금 얼마나 보이는지.
 //!
 //! - 독·제어센터처럼 표면보다 판이 작은 레이어는 앱이 IPC 로 모양을 알려준다 (seon-ipc `Shape`)
-//! - 나머지(상단바, 앱 메뉴, 런처)는 표면 전체가 판 하나 (`whole`)
+//! - 나머지(상단바, 앱 메뉴)는 표면 전체가 판 하나 (`whole`)
 //! - 메뉴와 제어센터는 나타날 때 페이드하며 살짝 내려오고, 숨길 때 거꾸로 (`Fade`). 도중에 뒤집어도 이어진다
 
 use std::cell::RefCell;
@@ -24,6 +24,7 @@ pub struct Plate {
     pub rect: Rect,
     pub radius: f32,
     pub shade: Option<Shade>,
+    pub lift: f32,
     pub alpha: f32,
 }
 
@@ -42,7 +43,6 @@ fn whole(namespace: &str) -> Option<(f32, Option<Shade>)> {
     match namespace {
         "seon-panel" => Some((0.0, None)),
         "seon-menu" => Some((seon_theme::radius::MD, Some(Shade::Float))),
-        "launcher" => Some((12.0, None)),
         _ => None,
     }
 }
@@ -59,12 +59,13 @@ pub fn plates(state: &Seon, output: &Output, layer: &LayerSurface, look: Look) -
             rect: Rect { x: p.rect.x + x, y: p.rect.y + y, ..p.rect },
             radius: p.radius,
             shade: Some(p.shade),
+            lift: p.lift,
             alpha: look.alpha,
         };
         return shape.plates.iter().map(at).collect();
     }
     let rect = Rect::new(x, y, geo.size.w as f32, geo.size.h as f32);
-    whole(layer.namespace()).map(|(radius, shade)| Plate { rect, radius, shade, alpha: look.alpha }).into_iter().collect()
+    whole(layer.namespace()).map(|(radius, shade)| Plate { rect, radius, shade, lift: 0.0, alpha: look.alpha }).into_iter().collect()
 }
 
 /// 지금 보이는 정도: 투명도, 세로로 밀린 정도(논리 픽셀), 아직 움직이는 중인지

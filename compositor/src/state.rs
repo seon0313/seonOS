@@ -53,6 +53,8 @@ pub struct Seon {
     pub relay: crate::handlers::text_input::Relay,
     /// 마우스 포인터의 모양
     pub cursor: crate::cursor::Cursor,
+    /// 런처가 열려 있나 (독이 그린다. 키보드와 바깥 클릭은 wm/ 이 맡는다)
+    pub launcher: bool,
     /// 메뉴 바깥을 눌러 닫은 클릭: 뗄 때도 앱에 전달하지 않는다
     pub swallow_release: bool,
     /// 마우스가 컴포지터 창 밖에 있나
@@ -114,6 +116,7 @@ impl Seon {
             scene_dirty: true,
             relay: Default::default(),
             cursor: Default::default(),
+            launcher: false,
             swallow_release: false,
             pointer_outside: false,
             gtk_shells: vec![],

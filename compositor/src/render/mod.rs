@@ -196,7 +196,7 @@ const VISIBLE: plate::Look = plate::Look { alpha: 1.0, offset: 0.0, moving: fals
 fn plate_shadow(programs: &Programs, p: &Palette, plate: &plate::Plate) -> Option<PixelShaderElement> {
     let shadow = match plate.shade? {
         Shade::Float => p.shadow_float,
-        Shade::Dock => p.shadow_dock,
+        Shade::Dock => p.shadow_dock.mix(p.shadow_float, plate.lift),
         Shade::Tip => p.shadow_tip,
     };
     let r = plate.rect;

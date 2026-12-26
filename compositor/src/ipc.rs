@@ -1,7 +1,7 @@
 //! 셸 UI(패널, 독)와 주고받는 유닉스 소켓 서버. 형식은 seon-ipc 크레이트.
 //!
-//!   보내기: 포커스된 앱, 열려 있는 창 목록
-//!   받기:   앱 메뉴를 패널이 띄우는지, 레이어 안 재질 판의 모양, 레이어 숨기기/다시 보이기
+//!   보내기: 포커스된 앱, 열려 있는 창 목록, 런처가 열리고 닫힘
+//!   받기:   앱 메뉴를 패널이 띄우는지, 레이어 안 재질 판의 모양, 레이어 숨기기/다시 보이기, 런처 열기/닫기, 복사
 
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
@@ -120,6 +120,8 @@ impl Seon {
                 }
                 Request::Hide(layer) => self.set_layer_hidden(&layer, true),
                 Request::Show(layer) => self.set_layer_hidden(&layer, false),
+                Request::Launcher(open) => self.set_launcher(open),
+                Request::Copy(text) => self.copy(text),
             }
         }
         if menu_shown != self.ipc.menu_shown() {
@@ -139,6 +141,11 @@ impl Seon {
             self.ipc.broadcast(&focus.to_line());
             self.ipc.focus = focus;
         }
+    }
+
+    pub fn broadcast_launcher(&mut self) {
+        let line = seon_ipc::launcher_line(self.launcher, self.launcher_room());
+        self.ipc.broadcast(&line);
     }
 
     /// 창이 열리거나 닫히면 호출 (독의 실행 점)

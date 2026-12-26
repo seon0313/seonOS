@@ -19,6 +19,8 @@ mod layer_shell;
 pub mod text_input;
 mod xdg_shell;
 
+use std::{io::Write, os::fd::OwnedFd, sync::Arc};
+
 use smithay::{
     delegate_data_device, delegate_output, delegate_seat, delegate_viewporter,
     input::{pointer::CursorImageStatus, Seat, SeatHandler, SeatState},
@@ -26,8 +28,8 @@ use smithay::{
     wayland::{
         output::OutputHandler,
         selection::{
-            data_device::{set_data_device_focus, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler},
-            SelectionHandler,
+            data_device::{set_data_device_focus, set_data_device_selection, ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler},
+            SelectionHandler, SelectionTarget,
         },
     },
 };
@@ -55,7 +57,23 @@ impl SeatHandler for Seon {
 }
 
 impl SelectionHandler for Seon {
-    type SelectionUserData = ();
+    /// 컴포지터가 클립보드에 넣어 둔 글
+    type SelectionUserData = Arc<str>;
+
+    fn send_selection(&mut self, _: SelectionTarget, _: String, fd: OwnedFd, _: Seat<Self>, text: &Arc<str>) {
+        let text = text.clone();
+        // 받는 앱이 느려도 화면이 멈추지 않게
+        std::thread::spawn(move || {
+            let _ = std::fs::File::from(fd).write_all(text.as_bytes());
+        });
+    }
+}
+
+impl Seon {
+    pub fn copy(&mut self, text: String) {
+        let types = ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"].map(Into::into).into();
+        set_data_device_selection(&self.display_handle, &self.seat, types, text.into());
+    }
 }
 
 impl DataDeviceHandler for Seon {

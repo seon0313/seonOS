@@ -114,6 +114,30 @@ pub mod dock {
     pub const REACH: f32 = 140.0;
 }
 
+/// 런처: 독이 위로 자란 모습
+pub mod launcher {
+    pub const COLUMNS: usize = 6;
+    pub const CELL: f32 = 92.0;
+    pub const ICON: f32 = 52.0;
+    /// 칸 안에서 아이콘 위 여백, 아이콘과 이름 사이
+    pub const ICON_TOP: f32 = 9.0;
+    pub const LABEL_GAP: f32 = 6.0;
+    pub const LABEL_LINE: f32 = 17.0;
+    pub const LABEL_WIDTH: f32 = 88.0;
+    /// 판 안쪽 여백 (옆, 위)
+    pub const PADDING: f32 = 12.0;
+    /// 판 아래 끝에서 격자까지, 입력 칸까지
+    pub const GRID_BOTTOM: f32 = 120.0;
+    pub const FIELD_BOTTOM: f32 = 66.0;
+    pub const FIELD: f32 = 44.0;
+    /// 입력 칸과 고른 칸의 모서리
+    pub const INNER_RADIUS: f32 = 14.0;
+    pub const RADIUS: f32 = 24.0;
+    pub const WIDTH: f32 = COLUMNS as f32 * CELL + 2.0 * PADDING;
+    /// 이보다 많으면 굴려서 본다
+    pub const MAX_ROWS: f32 = 4.3;
+}
+
 /// 제어센터
 pub mod control {
     pub const WIDTH: f32 = 352.0;

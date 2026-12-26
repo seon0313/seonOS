@@ -3654,9 +3654,11 @@ version = "0.1.0"
 dependencies = [
  "iced",
  "iced_layershell",
+ "inotify",
  "resvg",
  "seon-anim",
  "seon-config",
+ "seon-hangul",
  "seon-ipc",
  "seon-theme",
  "seon-ui",

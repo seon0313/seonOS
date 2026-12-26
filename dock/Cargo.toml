@@ -8,8 +8,11 @@ iced = { version = "0.14", features = ["advanced", "image"] }
 iced_layershell = "0.19"
 # 아이콘 SVG → 그때그때 크기에 맞는 픽셀 (커지는 동안에도 또렷하게)
 resvg = "0.45"
+# 앱이 설치되거나 지워지면 알기 위해
+inotify = { version = "0.11", default-features = false }
 seon-anim = { path = "../anim" }
 seon-config = { path = "../config" }
+seon-hangul = { path = "../hangul" }
 seon-ipc = { path = "../ipc" }
 seon-ui = { path = "../ui" }
 seon-theme = { path = "../theme", features = ["iced"] }

@@ -21,7 +21,13 @@ pub struct Icon {
     pub art: &'static str,
 }
 
-const DARK_EDGE: &str = "rgba(0,0,0,0.12)";
+/// 테두리: 밝은 바탕 / 어두운 바탕
+pub const DARK_EDGE: &str = "rgba(0,0,0,0.12)";
+pub const LIGHT_EDGE: &str = "rgba(255,255,255,0.14)";
+
+/// 누르면 독이 위로 자라며 런처가 열린다 (launcher/)
+pub const LAUNCHER: usize = 0;
+pub const SETTINGS: usize = APPS.len() - 1;
 
 pub const APPS: &[App] = &[
     App {
@@ -31,7 +37,7 @@ pub const APPS: &[App] = &[
             edge: DARK_EDGE,
             art: r##"<g transform="translate(11 11) scale(0.042)"><path d="M420 172L212 172A44 44 0 0 0 168 216L168 362A44 44 0 0 0 212 406L358.08 406A42 42 0 0 0 394.23 385.37L533.46 149.88A126 126 0 0 1 641.92 88L788 88A128 128 0 0 1 916 216L916 362A128 128 0 0 1 788 490L580 490A42 42 0 0 1 580 406L788 406A44 44 0 0 0 832 362L832 216A44 44 0 0 0 788 172L641.92 172A42 42 0 0 0 605.77 192.63L466.54 428.12A126 126 0 0 1 358.08 490L212 490A128 128 0 0 1 84 362L84 216A128 128 0 0 1 212 88L420 88A42 42 0 0 1 420 172Z" fill="#ffffff"/><path d="M500 625.21L566.66 562.8A40 40 0 0 1 621.34 621.2L540 697.35L540 734A40 40 0 0 1 460 734L460 697.35L378.66 621.2A40 40 0 0 1 433.34 562.8Z" fill="#ffffff"/><path d="M168 598L168 780A44 44 0 0 0 212 824L788 824A44 44 0 0 0 832 780L832 598A42 42 0 0 1 916 598L916 780A128 128 0 0 1 788 908L212 908A128 128 0 0 1 84 780L84 598A42 42 0 0 1 168 598Z" fill="#ffffff"/></g>"##,
         },
-        run: &["fuzzel", "wofi --show drun", "rofi -show drun"],
+        run: &[],
         folder: None,
         ids: &[],
         separated: false,
@@ -40,7 +46,7 @@ pub const APPS: &[App] = &[
         name: "터미널",
         icon: Icon {
             base: "#26272d",
-            edge: "rgba(255,255,255,0.14)",
+            edge: LIGHT_EDGE,
             art: r##"<path d="M18 23l9 9-9 9" fill="none" stroke="#f4f4f6" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M33 42h13" fill="none" stroke="#9a9ca6" stroke-width="4.8" stroke-linecap="round"/>"##,
         },
         run: &["foot", "ptyxis", "kgx", "gnome-terminal", "konsole", "xterm"],

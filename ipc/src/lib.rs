@@ -4,9 +4,12 @@
 //! 컴포지터 → 셸 UI (`Event`):
 //!   focus <TAB> app_id <TAB> title <TAB> menu_kind <TAB> menu_service <TAB> menu_path
 //!   windows <TAB> app_id <TAB> app_id ...   (열려 있는 창. 최소화된 것도 포함)
+//!   launcher <TAB> 0 | 1 <TAB> 쓸 수 있는 높이   (런처가 열림 / 닫힘)
 //! 셸 UI → 컴포지터 (`Request`):
 //!   shows-menu   (앱 메뉴를 대신 띄우는 클라이언트. 연결된 동안 앱은 자기 메뉴바를 숨긴다)
 //!   shape <TAB> 레이어 이름 <TAB> 마우스를 받는 곳 <TAB> 재질 판들   (shape.rs)
+//!   launcher <TAB> 0 | 1   (런처를 열거나 닫아 달라. 키보드는 컴포지터가 옮긴다)
+//!   copy <TAB> 글   (클립보드에 넣는다. 셸 UI 가 바로 닫혀도 남는다)
 //!   show | hide <TAB> 레이어 이름   (창을 없애기 전에 사라지는 애니메이션)
 //!
 //! 셸 UI 쪽 연결은 client.rs 가 맡는다.
@@ -23,12 +26,19 @@ pub enum Event {
     Focus(Focus),
     /// 열려 있는 창들의 app_id
     Windows(Vec<String>),
+    /// 런처를 열거나 닫을 때 (Super+Space, 바깥 클릭, 다른 창으로 포커스가 감).
+    /// room = 화면 아래 끝에서 상단바까지의 높이 (논리 픽셀)
+    Launcher { open: bool, room: f32 },
 }
 
 impl Event {
     pub fn from_line(line: &str) -> Option<Self> {
         match line.trim_end_matches('\n').split_once('\t') {
             Some(("windows", ids)) => Some(Self::Windows(ids.split('\t').filter(|s| !s.is_empty()).map(Into::into).collect())),
+            Some(("launcher", rest)) => {
+                let (open, room) = rest.split_once('\t')?;
+                Some(Self::Launcher { open: open == "1", room: room.parse().ok()? })
+            }
             _ => Focus::from_line(line).map(Self::Focus),
         }
     }
@@ -37,6 +47,10 @@ impl Event {
 pub fn windows_line(ids: &[String]) -> String {
     let ids: Vec<String> = ids.iter().map(|s| s.replace(['\t', '\n'], " ")).collect();
     format!("windows\t{}\n", ids.join("\t"))
+}
+
+pub fn launcher_line(open: bool, room: f32) -> String {
+    format!("launcher\t{}\t{room}\n", open as u8)
 }
 
 /// 셸 UI 가 보내는 것
@@ -49,6 +63,10 @@ pub enum Request {
     Hide(String),
     /// 사라지는 중이면 되돌리기
     Show(String),
+    /// 런처 열기 / 닫기
+    Launcher(bool),
+    /// 클립보드에 넣기 (한 줄)
+    Copy(String),
 }
 
 impl Request {
@@ -58,6 +76,8 @@ impl Request {
             Self::Shape(layer, shape) => format!("shape\t{layer}\t{shape}\n"),
             Self::Hide(layer) => format!("hide\t{layer}\n"),
             Self::Show(layer) => format!("show\t{layer}\n"),
+            Self::Copy(text) => format!("copy\t{}\n", text.replace('\n', " ")),
+            Self::Launcher(open) => format!("launcher\t{}\n", *open as u8),
         }
     }
 
@@ -67,6 +87,8 @@ impl Request {
             "shows-menu" => Some(Self::ShowsMenu),
             "hide" => Some(Self::Hide(rest.into())),
             "show" => Some(Self::Show(rest.into())),
+            "copy" => Some(Self::Copy(rest.into())),
+            "launcher" => Some(Self::Launcher(rest == "1")),
             "shape" => {
                 let (layer, shape) = rest.split_once('\t')?;
                 Some(Self::Shape(layer.into(), Shape::parse(shape)?))
@@ -165,12 +187,13 @@ fn roundtrip() {
 fn requests() {
     let shape = Shape {
         input: vec![Rect::new(0.0, 60.5, 410.0, 70.0)],
-        plates: vec![Plate { rect: Rect::new(1.0, 2.0, 3.25, 4.0), radius: 20.0, shade: Shade::Dock }],
+        plates: vec![Plate { rect: Rect::new(1.0, 2.0, 3.25, 4.0), radius: 20.0, shade: Shade::Dock, lift: 0.5 }],
     };
-    for r in [Request::ShowsMenu, Request::Shape("seon-dock".into(), shape), Request::Shape("a".into(), Shape::default()), Request::Hide("b".into())] {
+    for r in [Request::ShowsMenu, Request::Shape("seon-dock".into(), shape), Request::Shape("a".into(), Shape::default()), Request::Hide("b".into()), Request::Launcher(true), Request::Copy("1536".into())] {
         assert_eq!(Request::from_line(r.to_line().trim_end_matches('\n')), Some(r));
     }
     assert_eq!(Request::from_line("shape\ta\t1,2\tx"), None);
+    assert_eq!(Event::from_line(&launcher_line(true, 768.5)), Some(Event::Launcher { open: true, room: 768.5 }));
     let ids = vec!["foot".to_string(), "firefox".into()];
     assert_eq!(Event::from_line(&windows_line(&ids)), Some(Event::Windows(ids)));
     assert_eq!(Event::from_line(&windows_line(&[])), Some(Event::Windows(vec![])));

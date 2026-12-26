@@ -100,14 +100,45 @@ impl Seon {
         })
     }
 
-    /// 열려 있는 메뉴나 제어센터 (바깥을 누르면 닫히는 레이어)
+    /// 독 (열려 있으면 런처이기도 하다)
+    pub fn dock(&self) -> Option<LayerSurface> {
+        let map = layer_map_for_output(self.space.outputs().next()?);
+        let dock = map.layers().find(|l| l.namespace() == "seon-dock").cloned();
+        dock
+    }
+
+    /// 화면 아래 끝에서 상단바까지: 런처가 자랄 수 있는 높이
+    pub fn launcher_room(&self) -> f32 {
+        let Some(output) = self.space.outputs().next() else { return 0.0 };
+        let screen = self.space.output_geometry(output).map_or(0, |g| g.size.h);
+        (screen - layer_map_for_output(output).non_exclusive_zone().loc.y) as f32
+    }
+
+    /// 런처를 열고 닫는다. 키보드를 바로 옮겨서, 단축키에 이어 친 글자도 놓치지 않는다
+    pub fn set_launcher(&mut self, open: bool) {
+        let Some(dock) = self.dock().filter(|_| self.launcher != open) else { return };
+        self.launcher = open;
+        self.broadcast_launcher();
+        let surface = dock.wl_surface().clone();
+        if open {
+            self.set_keyboard_focus(Some(surface), SERIAL_COUNTER.next_serial());
+        } else if self.seat.get_keyboard().unwrap().current_focus() == Some(surface) {
+            self.focus_top_window();
+        }
+        self.redraw();
+    }
+
+    /// 열려 있는 메뉴나 제어센터, 런처 (바깥을 누르면 닫히는 레이어)
     fn popup(&self) -> Option<LayerSurface> {
+        if self.launcher {
+            return self.dock();
+        }
         let map = layer_map_for_output(self.space.outputs().next()?);
         let popup = map.layers_on(Layer::Overlay).rev().find(|l| POPUPS.contains(&l.namespace()) && !fade(l).borrow().hidden).cloned();
         popup
     }
 
-    /// 메뉴·제어센터가 열려 있고, 좌표가 그 밖인가 (상단바는 예외: 다른 메뉴로 바로 옮겨 갈 수 있게)
+    /// 메뉴·제어센터·런처가 열려 있고, 좌표가 그 밖인가 (상단바는 예외: 다른 메뉴로 바로 옮겨 갈 수 있게)
     pub fn covered_by_popup(&self, pos: Point<f64, Logical>) -> bool {
         let Some(popup) = self.popup() else { return false };
         let map = layer_map_for_output(self.space.outputs().next().unwrap());
@@ -117,6 +148,9 @@ impl Seon {
 
     /// 키보드 포커스를 창으로 돌려준다 → 메뉴·제어센터는 포커스를 잃으면 스스로 닫는다
     pub fn dismiss_popup(&mut self) {
+        if self.launcher {
+            return self.set_launcher(false);
+        }
         if let Some(popup) = self.popup() {
             self.set_layer_hidden(popup.namespace(), true);
         }
