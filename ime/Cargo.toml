@@ -1,0 +1,13 @@
+[package]
+name = "seon-ime"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+seon-hangul = { path = "../hangul" }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+# input-method-v2, virtual-keyboard-v1
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+# 키를 누르고 있을 때의 반복 (소켓을 시간 제한을 두고 기다린다)
+rustix = { version = "1", features = ["event"] }

@@ -3663,8 +3663,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "seon-hangul"
+version = "0.1.0"
+
+[[package]]
 name = "seon-icons"
 version = "0.1.0"
+
+[[package]]
+name = "seon-ime"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.6",
+ "seon-hangul",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+]
 
 [[package]]
 name = "seon-ipc"
