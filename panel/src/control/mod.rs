@@ -6,7 +6,11 @@
 //!   mod.rs   - 상태와 동작
 //!   view.rs  - 그리기 (첫 화면, Wi-Fi 목록, Bluetooth 목록)
 //!   plate.rs - 바탕 판
+//!   kept.rs  - 화면에서 사라지는 중인 것들 (없어진 네트워크, 접히는 비밀번호 칸, 빠진 장치)
+//!
+//! 바뀌는 것은 모두 움직인다 (seon-ui 의 pages, rows, reveal, swap, gauge). 닫혀 있거나 바뀌는 게 없으면 그리지 않는다.
 
+mod kept;
 mod plate;
 mod view;
 
@@ -14,6 +18,8 @@ use iced::{widget, window, Element, Task};
 use iced_layershell::reexport::{Anchor, NewLayerShellSettings};
 use seon_config::{program, Mode, Settings};
 use zbus::zvariant::OwnedObjectPath;
+
+use kept::Kept;
 
 use crate::popup::Popup;
 use crate::system::{self, bluetooth, levels, power, wifi, wifi::Link, System};
@@ -81,11 +87,14 @@ pub struct Control {
     page: Page,
     /// 비밀번호를 묻는 중
     asking: Option<Asking>,
+    /// 화면에 그릴 것 (사라지는 중인 것까지)
+    kept: Kept,
     /// 자세한 설정 앱이 있나 (없으면 "설정…" 을 숨긴다)
     wifi_app: bool,
     bluetooth_app: bool,
 }
 
+#[derive(Clone)]
 struct Asking {
     network: String,
     password: wifi::Secret,
@@ -98,7 +107,7 @@ fn field_id() -> widget::Id {
 }
 
 impl Control {
-    pub fn open() -> (Self, Task<crate::Message>) {
+    pub fn open(system: &System) -> (Self, Task<crate::Message>) {
         let settings = NewLayerShellSettings {
             size: Some((seon_theme::control::WIDTH as u32, HEIGHT)),
             anchor: Anchor::Top | Anchor::Right,
@@ -108,7 +117,7 @@ impl Control {
         let (popup, task) = Popup::open(LAYER, settings);
         system::levels(levels::Command::Watch(true));
         let (wifi_app, bluetooth_app) = (App::Wifi.command().is_some(), App::Bluetooth.command().is_some());
-        (Self { popup, page: Page::Main, asking: None, wifi_app, bluetooth_app }, task)
+        (Self { popup, page: Page::Main, asking: None, kept: Kept::new(system), wifi_app, bluetooth_app }, task)
     }
 
     pub fn id(&self) -> window::Id {
@@ -130,9 +139,10 @@ impl Control {
     }
 
     /// 닫히는 중에 다시 누름
-    pub fn reopen(&mut self) {
+    pub fn reopen(&mut self, system: &System) {
         self.page = Page::Main;
         self.asking = None;
+        self.kept = Kept::new(system);
         system::levels(levels::Command::Watch(true));
         self.popup.reopen();
     }
@@ -142,6 +152,12 @@ impl Control {
     }
 
     pub fn update(&mut self, msg: Message, system: &mut System, config: &mut Settings) -> Task<crate::Message> {
+        let task = self.act(msg, system, config);
+        self.kept.follow(system, self.page, self.asking.as_ref());
+        task
+    }
+
+    fn act(&mut self, msg: Message, system: &mut System, config: &mut Settings) -> Task<crate::Message> {
         match msg {
             Message::Page(page) => {
                 if page == Page::Wifi || self.page == Page::Wifi {
@@ -230,7 +246,7 @@ impl Control {
             self.asking = None; // 다시 누르면 접기
         } else if n.security == wifi::Security::Other && !n.saved {
             // 회사·학교 계정 방식은 여기서 못 묻는다
-            return if self.wifi_app { self.update(Message::Open(App::Wifi), system, &mut Settings::load()) } else { Task::none() };
+            return if self.wifi_app { self.act(Message::Open(App::Wifi), system, &mut Settings::load()) } else { Task::none() };
         } else if n.security.locked() && !n.saved {
             return self.ask(name, false);
         } else {
@@ -245,8 +261,15 @@ impl Control {
         widget::operation::focus(field_id())
     }
 
-    /// 기기 상태가 새로 왔을 때: 비밀번호가 틀려 연결하지 못했으면 다시 묻는다
+    /// 기기 상태가 새로 왔을 때
     pub fn system_changed(&mut self, before: Option<&wifi::Wifi>, system: &System) -> Task<crate::Message> {
+        let task = self.ask_again(before, system);
+        self.kept.follow(system, self.page, self.asking.as_ref());
+        task
+    }
+
+    /// 비밀번호가 틀려 연결하지 못했으면 다시 묻는다
+    fn ask_again(&mut self, before: Option<&wifi::Wifi>, system: &System) -> Task<crate::Message> {
         let failed = system.wifi.as_ref().and_then(|w| w.failed.clone());
         if self.page != Page::Wifi || failed.is_none() || failed == before.and_then(|w| w.failed.clone()) {
             return Task::none();

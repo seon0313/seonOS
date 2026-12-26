@@ -141,11 +141,11 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
             return match &mut panel.control {
                 Some(c) if c.is_open() => c.close(),
                 Some(c) => {
-                    c.reopen();
+                    c.reopen(&panel.system);
                     Task::none()
                 }
                 None => {
-                    let (control, open) = Control::open();
+                    let (control, open) = Control::open(&panel.system);
                     panel.control = Some(control);
                     Task::batch([close_menu(panel), open])
                 }

@@ -29,7 +29,7 @@ seonOS/
 │   ├── ui.rs               모듈 공용 그리기 도구 (글꼴, 색, 페이드, 알약)
 │   ├── popup.rs            상단바 아래 뜨는 것(메뉴, 제어센터)의 열고 닫기
 │   ├── dropdown.rs         앱 메뉴 펼침 (레이어 표면 "seon-menu")
-│   ├── control/            제어센터 (레이어 표면 "seon-control"): mod.rs (동작), view.rs (그리기), plate.rs (바탕 판)
+│   ├── control/            제어센터 (레이어 표면 "seon-control"): mod.rs (동작), view.rs (그리기), plate.rs (바탕 판), kept.rs (사라지는 중인 것)
 │   ├── system/             실제 기기 상태와 명령: wifi, bluetooth, battery, power, levels (밝기·소리)
 │   ├── menus/              앱이 내보낸 메뉴 읽기·실행: dbusmenu.rs (Qt/KDE), gtk.rs (GTK)
 │   ├── examples/fake_menu.rs  메뉴 시험용 가짜 앱
@@ -60,6 +60,7 @@ seonOS/
     │   ├── plate.rs/.frag  셸 UI 의 반투명 판 (모양, 채도), 메뉴·제어센터가 나타나고 사라지는 애니메이션
     │   ├── blur.rs/.frag   판 뒤 블러 (가우시안)
     │   ├── wallpaper.rs    바탕화면 그림 (화면에 맞춰 줄이기, 겹쳐 바꾸기)
+    │   ├── tone.rs         색 모드·블러가 바뀌는 동안의 사이 모습
     │   ├── shadow.rs/.frag 창·독·메뉴 그림자 + 창 테두리
     │   └── rounded.rs/.frag    창 본문 둥근 모서리
     ├── handlers/           Wayland 프로토콜 (프로토콜 하나 = 파일 하나)
@@ -147,6 +148,21 @@ impl Module for Volume {
 - Wi-Fi 비밀번호는 D-Bus 로만 전달한다. 로그·명령줄·파일에 남기지 않고, 저장은 NetworkManager 가 한다
 - 새 기기 추가 = `system/` 에 파일 하나: `Service` 를 구현하면 신호 듣기·다시 읽기·재접속은 `serve` 가 한다
 
+바뀌는 것은 모두 움직인다. 도중에 되돌려도 그 자리에서 이어지고, 설정에서 애니메이션을 끄면 바로 바뀐다.
+
+| 바뀌는 것 | 움직임 | 부품 (`ui/src/`) |
+|---|---|---|
+| 첫 화면 ↔ 목록 화면 | 옆으로 밀리며 겹쳐 넘어가고, 판 높이가 함께 바뀐다 | `pages.rs` |
+| 네트워크·기기가 나타나고 사라짐, 순서가 바뀜 | 자리를 벌리거나 좁히며, 새 자리로 미끄러지며 | `rows.rs` |
+| 비밀번호 칸, 체크 표시, 없는 장치의 카드 | 접었다 펴기 | `reveal.rs` |
+| 상태 글자, 이름 굵기, 배터리 색 | 옛것이 사라지고 새것이 떠오르기 | `swap.rs` |
+| 신호 막대, 배터리 채움, 소리 물결 | 사이 모습을 지나가기 | `icon.rs` 의 `gauge` |
+| 밝기·소리 (밖에서 바뀜, 음소거, 다른 곳을 누름) | 손잡이와 숫자가 미끄러지기. 끄는 동안은 손을 바로 따라간다 | `slider.rs` |
+| 전원 모드 | 알약이 고른 칸으로 미끄러지기 | `segmented.rs` |
+| 색 모드 | 배경 그림과 같은 420ms 로 모든 색이 넘어가기 | `motion.rs`, 컴포지터 `tone.rs` |
+
+사라지는 것도 사라지는 동안은 그려야 하므로 `kept.rs` 가 잠시 들고 있는다. 판은 내용의 높이를 그대로 따르고, 그릴 때마다 모양을 컴포지터에 알려서 블러와 그림자가 어긋나지 않는다.
+
 ## 디자인 (`design/`, `theme/`)
 
 macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알약 버튼, 큰 카드) 중간 스타일.
@@ -159,6 +175,7 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 |---|---|
 | 버튼·세그먼트·스위치·칩·입력·슬라이더·카드·메뉴·글자 | `ui/src/*.rs` (`cargo run -p seon-ui --example gallery [-- light]`) |
 | 호버·누름·선택 애니메이션 | `ui/src/surface.rs` + `motion.rs` (seon-anim, 설정의 애니메이션 끄기 반영) |
+| 화면 넘기기, 목록, 접었다 펴기, 갈아 끼우기 | `ui/src/{pages,rows,reveal,cap,swap}.rs` |
 | 반투명 재질 + 블러 | 앱은 `material` 색, 블러는 컴포지터 `blur.rs` |
 | 바탕화면 그림 | `wallpapers/images/`, 그리기는 컴포지터 `wallpaper.rs` |
 | 독, 제어센터 치수 | `theme/src/lib.rs` 의 `dock`, `control` |
@@ -217,6 +234,7 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 | `CLOSE` | 160ms | Exit | 창/메뉴 닫힘 |
 | `MOVE` | 260ms | Standard | 창 이동·크기, 타일 재배치 |
 | `EMPHASIZED` | 380ms | Emphasized | 워크스페이스 전환, 런처 등장 |
+| `SCENE` | 420ms | Standard | 배경 그림, 색 모드 |
 
 ```rust
 use seon_anim::{preset, Animation, Spring};

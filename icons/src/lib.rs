@@ -24,11 +24,24 @@ fn svg(w: f64, h: f64, body: &str) -> String {
     format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" stroke-linecap="round" stroke-linejoin="round">{body}</svg>"#)
 }
 
+/// 잉크, 투명도 a (0~1)
+fn faint(a: f64) -> String {
+    format!("rgba(255,255,255,{a:.3})")
+}
+
 /// Wi-Fi. level: 0~3 (켜진 막대 수), None = 꺼짐
 pub fn wifi(level: Option<u8>) -> String {
+    wifi_at(level.map_or(-1.0, |l| l as f32))
+}
+
+/// Wi-Fi, 막대 수의 사이 모습 (-1 = 꺼짐). 막대가 안쪽부터 차례로 켜진다
+pub fn wifi_at(level: f32) -> String {
     let (cx, cy) = (10.0, 14.5);
-    let lit = |n: u8| if level.is_some_and(|l| l >= n) { ON } else { DIM };
-    let arc = |r: f64, color: &str| {
+    let lit = |n: u8| match (level as f64 - n as f64 + 1.0).clamp(0.0, 1.0) {
+        1.0 => ON.to_string(),
+        t => faint(0.3 + 0.7 * t),
+    };
+    let arc = |r: f64, color: String| {
         let d = r * std::f64::consts::FRAC_1_SQRT_2;
         format!(r#"<path d="M{} {} A{r} {r} 0 0 1 {} {}" fill="none" stroke="{color}" stroke-width="{STROKE}"/>"#, cx - d, cy - d, cx + d, cy - d)
     };
@@ -39,8 +52,36 @@ pub fn wifi(level: Option<u8>) -> String {
 /// 배터리. percent 0~100 을 그대로 채움 폭으로 (둥근 안쪽 모양으로 잘라서 1% 도 자연스럽게)
 /// 충전 중이면 초록 + 번개, 20% 이하면 빨강
 pub fn battery(percent: u8, charging: bool) -> String {
-    let p = percent.min(100) as f64;
-    let fill = if charging { GREEN } else if p <= 20.0 { RED } else { ON };
+    battery_at(percent as f32, Tone::of(percent, charging))
+}
+
+/// 배터리 채움의 색
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tone {
+    Normal,
+    Low,
+    Charging,
+}
+
+impl Tone {
+    pub fn of(percent: u8, charging: bool) -> Self {
+        match (charging, percent) {
+            (true, _) => Tone::Charging,
+            (_, ..=20) => Tone::Low,
+            _ => Tone::Normal,
+        }
+    }
+}
+
+/// 배터리, 퍼센트의 사이 모습
+pub fn battery_at(percent: f32, tone: Tone) -> String {
+    let p = percent.clamp(0.0, 100.0) as f64;
+    let charging = tone == Tone::Charging;
+    let fill = match tone {
+        Tone::Normal => ON,
+        Tone::Low => RED,
+        Tone::Charging => GREEN,
+    };
     let (x, y, w, h) = (3.0, 4.5, 18.0, 8.0); // 채움 영역
     let bolt = if charging { bolt(x + w / 2.0, y + h / 2.0) } else { String::new() };
     let body = format!(
@@ -73,14 +114,25 @@ fn line(width: f64, body: &str) -> String {
     svg(24.0, 24.0, &format!(r#"<g fill="none" stroke="{ON}" stroke-width="{width}">{body}</g>"#))
 }
 
-/// 소리. 크기에 따라 물결 0~2개, 0 이거나 음소거면 ×
-pub fn speaker(percent: u8) -> String {
-    let waves = match percent {
-        0 => r#"<path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>"#,
-        1..=50 => r#"<path d="M15 9.3a3.8 3.8 0 0 1 0 5.4"/>"#,
-        _ => r#"<path d="M15 9.3a3.8 3.8 0 0 1 0 5.4"/><path d="M17.8 6.6a7.6 7.6 0 0 1 0 10.8"/>"#,
-    };
-    line(2.0, &format!(r#"<path d="M4 9.8v4.4h3.2L11.5 18V6L7.2 9.8z" fill="{ON}"/>{waves}"#))
+/// 소리. waves = 물결 수 0~2 와 그 사이 모습. 0 이면 ×
+pub fn speaker(waves: f32) -> String {
+    let part = |d: &str, a: f64| if a > 0.0 { format!(r#"<path d="{d}" stroke="{}"/>"#, faint(a)) } else { String::new() };
+    let w = waves as f64;
+    let body = [
+        part("M15.5 9.5l5 5M20.5 9.5l-5 5", 1.0 - w.min(1.0)),
+        part("M15 9.3a3.8 3.8 0 0 1 0 5.4", w.min(1.0)),
+        part("M17.8 6.6a7.6 7.6 0 0 1 0 10.8", w - 1.0),
+    ];
+    line(2.0, &format!(r#"<path d="M4 9.8v4.4h3.2L11.5 18V6L7.2 9.8z" fill="{ON}"/>{}"#, body.concat()))
+}
+
+/// 소리 크기 → 물결 수
+pub fn waves(percent: u8) -> f32 {
+    match percent {
+        0 => 0.0,
+        1..=50 => 1.0,
+        _ => 2.0,
+    }
 }
 
 macro_rules! lines {

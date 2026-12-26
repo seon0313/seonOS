@@ -1,4 +1,4 @@
-//! 화면 밝기와 소리 크기. 제어센터가 열려 있는 동안만 1초마다 읽는다.
+//! 화면 밝기와 소리 크기. 처음 한 번, 그리고 제어센터가 열려 있는 동안만 1초마다 읽는다.
 //!
 //!   밝기: /sys/class/backlight 를 읽고, 바꾸는 건 logind 에 부탁한다 (루트 권한이 필요 없다)
 //!   소리: PipeWire 기본 출력. WirePlumber 의 wpctl 을 쓴다
@@ -31,6 +31,9 @@ pub enum Command {
 pub async fn serve(mut commands: Receiver<Command>, out: Sender<Update>) {
     let (mut watching, mut bus) = (false, None);
     let mut last = (None, None);
+    // 처음 열 때부터 자리가 있도록 한 번 읽어 둔다
+    let _ = out.send(Update::Brightness(backlight().and_then(|b| b.read())));
+    let _ = out.send(Update::Sound(sound().await));
     loop {
         let tick = async {
             if watching { tokio::time::sleep(Duration::from_secs(1)).await } else { std::future::pending().await }
