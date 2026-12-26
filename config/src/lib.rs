@@ -1,11 +1,15 @@
 //! 시스템 설정. 파일: ~/.config/seonos/settings.conf (한 줄에 `key = value`)
 //!
-//! 설정 앱이 저장하면, 컴포지터·패널·독은 1초마다 다시 읽어서 반영한다.
+//! 설정 앱이나 제어센터가 저장하면, 컴포지터·패널·독은 `watch` 로 바로 알아채서 반영한다.
 //! 새 설정 추가 = 필드 하나 + `parse`/`to_string` 에 한 줄씩.
 
+pub mod program;
+
 use std::path::PathBuf;
+use std::time::Duration;
 
 pub use seon_theme::Mode;
+pub use seon_wallpapers::Wallpaper;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -19,6 +23,8 @@ pub struct Settings {
     pub buttons: ButtonSide,
     /// 어두운 / 밝은 모드
     pub mode: Mode,
+    /// 바탕화면 그림 (밝은·어두운 짝은 mode 를 따라간다)
+    pub wallpaper: Wallpaper,
 }
 
 /// Left = macOS 식 (왼쪽: 닫기, 최소화, 최대화), Right = Windows 식 (오른쪽: 최소화, 최대화, 닫기)
@@ -31,7 +37,7 @@ pub enum ButtonSide {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { blur: true, animations: true, scale: 1.0, buttons: ButtonSide::Left, mode: Mode::Dark }
+        Self { blur: true, animations: true, scale: 1.0, buttons: ButtonSide::Left, mode: Mode::Dark, wallpaper: Wallpaper::Flute }
     }
 }
 
@@ -56,7 +62,18 @@ impl Settings {
     pub fn save(&self) -> std::io::Result<()> {
         let p = path();
         std::fs::create_dir_all(p.parent().unwrap())?;
-        std::fs::write(p, self.to_string())
+        // 다른 프로그램이 반쯤 쓴 파일을 읽지 않도록 임시 파일에 쓰고 이름을 바꾼다
+        let tmp = p.with_extension(format!("conf.{}", std::process::id()));
+        std::fs::write(&tmp, self.to_string())?;
+        std::fs::rename(tmp, p)
+    }
+
+    /// 저장된 최신 값에서 일부만 바꿔 저장 (다른 프로그램이 그 사이 바꾼 설정을 덮지 않도록)
+    pub fn edit(change: impl FnOnce(&mut Self)) -> std::io::Result<Self> {
+        let mut s = Self::load();
+        change(&mut s);
+        s.save()?;
+        Ok(s)
     }
 
     pub fn parse(text: &str) -> Self {
@@ -67,6 +84,7 @@ impl Settings {
                 "blur" => s.blur = v == "true",
                 "animations" => s.animations = v == "true",
                 "scale" => s.scale = v.parse().unwrap_or(1.0f64).clamp(0.5, 4.0),
+                "wallpaper" => s.wallpaper = Wallpaper::from_id(v),
                 "mode" => s.mode = if v == "light" { Mode::Light } else { Mode::Dark },
                 "buttons" => s.buttons = if v == "right" { ButtonSide::Right } else { ButtonSide::Left },
                 _ => {}
@@ -82,13 +100,54 @@ impl std::fmt::Display for Settings {
         writeln!(f, "animations = {}", self.animations)?;
         writeln!(f, "scale = {}", self.scale)?;
         writeln!(f, "buttons = {}", if self.buttons == ButtonSide::Right { "right" } else { "left" })?;
-        writeln!(f, "mode = {}", if self.mode == Mode::Light { "light" } else { "dark" })
+        writeln!(f, "mode = {}", if self.mode == Mode::Light { "light" } else { "dark" })?;
+        writeln!(f, "wallpaper = {}", self.wallpaper.id())
+    }
+}
+
+/// 설정이 바뀔 때마다 새 값으로 `changed` 를 부른다 (따로 도는 스레드에서). 가만히 있을 땐 깨어나지 않는다.
+/// `changed` 가 false 를 돌려주면 그만 본다
+pub fn watch(changed: impl FnMut(Settings) -> bool + Send + 'static) {
+    std::thread::spawn(move || {
+        let mut last = Settings::load();
+        let mut changed = changed;
+        let mut reload = move || {
+            let new = Settings::load();
+            new == last || {
+                last = new.clone();
+                changed(new)
+            }
+        };
+        if let Err(e) = watch_dir(&mut reload) {
+            eprintln!("설정 파일 감시 실패, 1초마다 확인: {e}");
+            while reload() {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
+    });
+}
+
+/// 파일이 아니라 폴더를 본다 (저장할 때마다 파일이 새것으로 바뀌므로)
+fn watch_dir(reload: &mut impl FnMut() -> bool) -> std::io::Result<()> {
+    use inotify::{Inotify, WatchMask};
+    let file = path();
+    let dir = file.parent().unwrap();
+    std::fs::create_dir_all(dir)?;
+    let mut inotify = Inotify::init()?;
+    inotify.watches().add(dir, WatchMask::CLOSE_WRITE | WatchMask::MOVED_TO | WatchMask::DELETE)?;
+    // 감시를 시작하기 직전에 바뀐 것
+    let mut buf = [0; 4096];
+    loop {
+        if !reload() {
+            return Ok(());
+        }
+        let _ = inotify.read_events_blocking(&mut buf)?;
     }
 }
 
 #[test]
 fn roundtrip() {
-    let s = Settings { blur: false, animations: true, scale: 1.5, buttons: ButtonSide::Right, mode: Mode::Light };
+    let s = Settings { blur: false, animations: true, scale: 1.5, buttons: ButtonSide::Right, mode: Mode::Light, wallpaper: Wallpaper::Sea };
     assert_eq!(Settings::parse(&s.to_string()), s);
     assert_eq!(Settings::parse("garbage\nscale = x"), Settings::default());
 }

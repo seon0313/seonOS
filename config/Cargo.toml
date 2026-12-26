@@ -3,6 +3,9 @@ name = "seon-config"
 version = "0.1.0"
 edition = "2021"
 
-# 시스템 설정 (설정 앱이 쓰고, 컴포지터·패널·독이 읽음)
+# 시스템 설정 (설정 앱·제어센터가 쓰고, 컴포지터·패널·독이 읽음)
 [dependencies]
 seon-theme = { path = "../theme" }
+seon-wallpapers = { path = "../wallpapers" }
+# 설정 파일이 바뀌면 바로 알기 (1초마다 다시 읽지 않도록)
+inotify = { version = "0.11", default-features = false }

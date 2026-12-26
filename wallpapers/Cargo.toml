@@ -1,0 +1,7 @@
+[package]
+name = "seon-wallpapers"
+version = "0.1.0"
+edition = "2021"
+
+# 바탕화면 그림 (3840×2400 JPEG, 밝은·어두운 짝 + 설정에 보이는 미리보기). 의존성 없음
+[dependencies]
