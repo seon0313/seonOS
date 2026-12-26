@@ -5,6 +5,7 @@
 //!   plate.rs     - 셸 레이어의 반투명 판 모양, 메뉴·제어센터가 나타나고 사라지는 정도
 //!   blur.rs      - 판 뒤 블러
 //!   wallpaper.rs - 바탕화면 그림과 겹쳐 바꾸기
+//!   tone.rs      - 색 모드와 블러가 바뀌는 동안의 사이 모습
 //!   shadow.rs    - 창·판 그림자 + 창 테두리
 //!   rounded.rs   - 창 본문 둥근 모서리
 //!
@@ -14,6 +15,7 @@ mod blur;
 pub mod plate;
 mod rounded;
 mod shadow;
+mod tone;
 mod wallpaper;
 
 use std::time::Instant;
@@ -39,6 +41,8 @@ use smithay::{
 
 use blur::Blur;
 use rounded::Rounded;
+use seon_theme::Palette;
+use tone::Tone;
 use wallpaper::Wallpaper;
 
 use crate::{decorations, Seon};
@@ -57,6 +61,7 @@ render_elements! {
 pub struct Effects {
     blur: Blur,
     wallpaper: Wallpaper,
+    tone: Tone,
     programs: Programs,
 }
 
@@ -69,7 +74,7 @@ impl Effects {
     /// `ready` = 뒤에서 준비하던 그림이 다 됐으니 다시 그리라는 신호 (다른 스레드에서 불린다)
     pub fn new(renderer: &mut GlesRenderer, ready: impl Fn() + Send + 'static) -> Self {
         let programs = Programs { shadow: shadow::program(renderer), rounded: rounded::program(renderer) };
-        Self { blur: Blur::new(renderer), wallpaper: Wallpaper::new(ready), programs }
+        Self { blur: Blur::new(renderer), wallpaper: Wallpaper::new(ready), tone: Tone::default(), programs }
     }
 }
 
@@ -87,6 +92,8 @@ pub fn render(
     let scale = Scale::from(output.current_scale().fractional_scale());
     let area = output.current_mode().map_or((1, 1).into(), |m| m.size);
     let mut moving = fx.wallpaper.update(renderer, settings.wallpaper, settings.mode, area, settings.animations, now);
+    let tone = fx.tone.update(settings, now);
+    moving |= tone.moving;
     let wallpaper = |r: &GlesRenderer| fx.wallpaper.elements(r, output_size(output), now);
 
     // 셸 레이어마다: 지금 보이는 정도와 판
@@ -101,24 +108,24 @@ pub fn render(
         .collect();
 
     // 그림이 아직 준비되지 않았을 때 보이는 색
-    let clear = settings.palette().surface_1;
+    let clear = tone.palette.surface_1;
     let clear = Color32F::new(clear.0 as f32 / 255.0, clear.1 as f32 / 255.0, clear.2 as f32 / 255.0, 1.0);
 
     // 블러가 필요한 판이 있으면, 그 아래 장면을 흐린 텍스처로 준비
-    let blur_on = settings.blur && top.iter().any(|(_, _, plates)| !plates.is_empty());
+    let blur_on = tone.blur > 0.0 && top.iter().any(|(_, _, plates)| !plates.is_empty());
     if blur_on {
-        fx.blur.capture(renderer, output, clear, |r, s| below(r, &fx.programs, &wallpaper, state, output, s));
+        fx.blur.capture(renderer, output, clear, |r, s| below(r, &fx.programs, &tone.palette, &wallpaper, state, output, s));
     }
 
     let mut elems: Vec<Elem> = vec![];
     for (layer, look, plates) in &top {
         elems.extend(layer_elems(renderer, output, layer, scale, *look).into_iter().map(Elem::from));
         if blur_on {
-            elems.extend(plates.iter().filter_map(|p| fx.blur.patch(renderer, output, p)).map(Elem::from));
+            elems.extend(plates.iter().filter_map(|p| fx.blur.patch(renderer, output, p, tone.blur)).map(Elem::from));
         }
-        elems.extend(plates.iter().filter_map(|p| plate_shadow(&fx.programs, state, p)).map(Elem::from));
+        elems.extend(plates.iter().filter_map(|p| plate_shadow(&fx.programs, &tone.palette, p)).map(Elem::from));
     }
-    elems.extend(below(renderer, &fx.programs, &wallpaper, state, output, scale));
+    elems.extend(below(renderer, &fx.programs, &tone.palette, &wallpaper, state, output, scale));
 
     if let Err(e) = damage.render_output(renderer, fb, 0, &elems, clear) {
         tracing::warn!("render failed: {e:?}");
@@ -130,6 +137,7 @@ pub fn render(
 fn below(
     renderer: &mut GlesRenderer,
     programs: &Programs,
+    palette: &Palette,
     wallpaper: &impl Fn(&GlesRenderer) -> Vec<TextureRenderElement<GlesTexture>>,
     state: &Seon,
     output: &Output,
@@ -161,7 +169,7 @@ fn below(
         if geo.size.w > 0 {
             elems.extend(decorations::titlebar(renderer, state, window, geo, scale).map(Elem::from));
         }
-        let style = shadow::Style::window(state.settings.palette());
+        let style = shadow::Style::window(palette);
         elems.push(shadow::window(&programs.shadow, window.user_data(), frame, style).into());
     }
     for layer in layers(output, &[Layer::Bottom, Layer::Background]) {
@@ -174,8 +182,7 @@ fn below(
 const VISIBLE: plate::Look = plate::Look { alpha: 1.0, offset: 0.0, moving: false };
 
 /// 판 그림자
-fn plate_shadow(programs: &Programs, state: &Seon, plate: &plate::Plate) -> Option<PixelShaderElement> {
-    let p = state.settings.palette();
+fn plate_shadow(programs: &Programs, p: &Palette, plate: &plate::Plate) -> Option<PixelShaderElement> {
     let shadow = match plate.shade? {
         Shade::Float => p.shadow_float,
         Shade::Dock => p.shadow_dock,

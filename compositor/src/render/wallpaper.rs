@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use seon_anim::{Animation, Curve, Preset};
+use seon_anim::{preset, Animation, Preset};
 use seon_config::{Mode, Wallpaper as Picture};
 use smithay::{
     backend::{
@@ -22,8 +22,8 @@ use smithay::{
     utils::{Logical, Physical, Point, Rectangle, Size, Transform},
 };
 
-/// 배경이 바뀔 때 겹쳐 넘어가는 시간
-const CROSSFADE: Preset = Preset { duration: Duration::from_millis(420), curve: Curve::Standard };
+/// 배경이 바뀔 때 겹쳐 넘어가는 움직임 (셸의 색 모드도 같은 길이로 함께 바뀐다)
+const CROSSFADE: Preset = preset::SCENE;
 
 type Key = (Picture, Mode);
 type Area = Size<i32, Physical>;

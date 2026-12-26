@@ -52,6 +52,76 @@ pub struct Shadow {
     pub color: Rgba,
 }
 
+impl Shadow {
+    fn mix(self, b: Shadow, t: f32) -> Shadow {
+        let l = |x: f32, y: f32| x + (y - x) * t;
+        Shadow { y: l(self.y, b.y), blur: l(self.blur, b.blur), color: self.color.mix(b.color, t) }
+    }
+}
+
+impl Palette {
+    /// 두 모드 사이 (t = 0 → a, 1 → b)
+    pub fn mix(a: &Palette, b: &Palette, t: f32) -> Palette {
+        Palette {
+            primary: a.primary.mix(b.primary, t),
+            on_primary: a.on_primary.mix(b.on_primary, t),
+            primary_container: a.primary_container.mix(b.primary_container, t),
+            on_primary_container: a.on_primary_container.mix(b.on_primary_container, t),
+            secondary_container: a.secondary_container.mix(b.secondary_container, t),
+            on_secondary_container: a.on_secondary_container.mix(b.on_secondary_container, t),
+            surface: a.surface.mix(b.surface, t),
+            surface_1: a.surface_1.mix(b.surface_1, t),
+            surface_2: a.surface_2.mix(b.surface_2, t),
+            surface_3: a.surface_3.mix(b.surface_3, t),
+            surface_4: a.surface_4.mix(b.surface_4, t),
+            on_surface: a.on_surface.mix(b.on_surface, t),
+            on_surface_variant: a.on_surface_variant.mix(b.on_surface_variant, t),
+            outline: a.outline.mix(b.outline, t),
+            hairline: a.hairline.mix(b.hairline, t),
+            separator: a.separator.mix(b.separator, t),
+            material: a.material.mix(b.material, t),
+            material_strong: a.material_strong.mix(b.material_strong, t),
+            material_solid: a.material_solid.mix(b.material_solid, t),
+            hover: a.hover.mix(b.hover, t),
+            pressed: a.pressed.mix(b.pressed, t),
+            active: a.active.mix(b.active, t),
+            shadow_window: [a.shadow_window[0].mix(b.shadow_window[0], t), a.shadow_window[1].mix(b.shadow_window[1], t)],
+            shadow_float: a.shadow_float.mix(b.shadow_float, t),
+            shadow_dock: a.shadow_dock.mix(b.shadow_dock, t),
+            shadow_tip: a.shadow_tip.mix(b.shadow_tip, t),
+        }
+    }
+
+    /// 모든 색을 옅게 (한 덩어리가 통째로 나타나거나 사라질 때)
+    pub fn faded(&self, k: f32) -> Palette {
+        Palette {
+            primary: self.primary.faded(k),
+            on_primary: self.on_primary.faded(k),
+            primary_container: self.primary_container.faded(k),
+            on_primary_container: self.on_primary_container.faded(k),
+            secondary_container: self.secondary_container.faded(k),
+            on_secondary_container: self.on_secondary_container.faded(k),
+            surface: self.surface.faded(k),
+            surface_1: self.surface_1.faded(k),
+            surface_2: self.surface_2.faded(k),
+            surface_3: self.surface_3.faded(k),
+            surface_4: self.surface_4.faded(k),
+            on_surface: self.on_surface.faded(k),
+            on_surface_variant: self.on_surface_variant.faded(k),
+            outline: self.outline.faded(k),
+            hairline: self.hairline.faded(k),
+            separator: self.separator.faded(k),
+            material: self.material.faded(k),
+            material_strong: self.material_strong.faded(k),
+            material_solid: self.material_solid.faded(k),
+            hover: self.hover.faded(k),
+            pressed: self.pressed.faded(k),
+            active: self.active.faded(k),
+            ..*self
+        }
+    }
+}
+
 const fn hex(v: u32) -> Rgba {
     Rgba((v >> 16) as u8, (v >> 8) as u8, v as u8, 1.0)
 }

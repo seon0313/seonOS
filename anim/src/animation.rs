@@ -34,7 +34,10 @@ impl Animation {
 
     /// 현재 값
     pub fn value(&self, now: Instant) -> f64 {
-        lerp(self.from, self.to, self.curve.apply(self.progress(now)))
+        match self.progress(now) {
+            t if t >= 1.0 => self.to, // 계산 오차 없이 정확히 도착
+            t => lerp(self.from, self.to, self.curve.apply(t)),
+        }
     }
 
     pub fn is_done(&self, now: Instant) -> bool {

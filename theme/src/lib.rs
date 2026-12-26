@@ -14,6 +14,14 @@ impl Rgba {
     pub const fn alpha(self, a: f32) -> Self {
         Rgba(self.0, self.1, self.2, a)
     }
+    /// 두 색 사이 (t = 0 → self, 1 → b)
+    pub fn mix(self, b: Rgba, t: f32) -> Self {
+        let l = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
+        Rgba(l(self.0, b.0), l(self.1, b.1), l(self.2, b.2), self.3 + (b.3 - self.3) * t)
+    }
+    pub fn faded(self, k: f32) -> Self {
+        self.alpha(self.3 * k)
+    }
     /// SVG/CSS 용 "rgba(r,g,b,a)"
     pub fn css(self) -> String {
         format!("rgba({},{},{},{})", self.0, self.1, self.2, self.3)

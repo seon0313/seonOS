@@ -79,8 +79,8 @@ impl Blur {
         }
     }
 
-    /// 판 뒤에 깔 흐린 조각
-    pub fn patch(&self, renderer: &GlesRenderer, output: &Output, plate: &Plate) -> Option<TextureShaderElement> {
+    /// 판 뒤에 깔 흐린 조각. strength = 블러를 켜고 끄는 동안의 진하기
+    pub fn patch(&self, renderer: &GlesRenderer, output: &Output, plate: &Plate, strength: f32) -> Option<TextureShaderElement> {
         let texture = self.textures.as_ref()?[0].clone();
         let scale = output.current_scale().fractional_scale();
         let bounds = plate.bounds(0.0);
@@ -105,7 +105,7 @@ impl Blur {
             texture,
             1,
             Transform::Normal,
-            Some(plate.alpha),
+            Some(plate.alpha * strength),
             Some(src),
             Some(bounds.size),
             None,

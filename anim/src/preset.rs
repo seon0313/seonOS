@@ -24,3 +24,5 @@ pub const CLOSE: Preset = Preset { duration: ms(160), curve: Curve::Exit };
 pub const MOVE: Preset = Preset { duration: ms(260), curve: Curve::Standard };
 /// 워크스페이스 전환, 런처(Cmd+Space) 등장
 pub const EMPHASIZED: Preset = Preset { duration: ms(380), curve: Curve::Emphasized };
+/// 화면 전체의 분위기가 바뀜 (배경 그림, 색 모드). 배경과 부품이 함께 넘어가도록 모두 이것을 쓴다
+pub const SCENE: Preset = Preset { duration: ms(420), curve: Curve::Standard };
