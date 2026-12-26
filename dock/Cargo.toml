@@ -4,9 +4,12 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-iced = { version = "0.14", features = ["svg", "image", "tokio"] }
+iced = { version = "0.14", features = ["advanced", "image"] }
 iced_layershell = "0.19"
-freedesktop-icons = "0.4"
+# 아이콘 SVG → 그때그때 크기에 맞는 픽셀 (커지는 동안에도 또렷하게)
+resvg = "0.45"
+seon-anim = { path = "../anim" }
 seon-config = { path = "../config" }
+seon-ipc = { path = "../ipc" }
 seon-ui = { path = "../ui" }
 seon-theme = { path = "../theme", features = ["iced"] }
