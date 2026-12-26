@@ -8,7 +8,7 @@ use std::time::Instant;
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::widget::{tree, Operation, Tree, Widget};
 use iced::advanced::{mouse, overlay, renderer, Clipboard, Renderer as _, Shell};
-use iced::{window, Background, Border, Color, Element, Event, Length, Padding, Point, Rectangle, Shadow, Size, Theme, Vector};
+use iced::{Background, Border, Color, Element, Event, Length, Padding, Point, Rectangle, Shadow, Size, Theme, Vector};
 
 use crate::motion::{self, Tween};
 use crate::Palette;
@@ -20,8 +20,8 @@ pub struct Phase {
     pub press: f32,
     /// 선택됨 / 켜짐
     pub on: f32,
-    /// on_press 가 없으면 false (비활성)
-    pub enabled: bool,
+    /// 누를 수 있음 (on_press 가 없으면 0, 비활성)
+    pub enabled: f32,
 }
 
 /// 그릴 모양
@@ -124,8 +124,8 @@ struct State {
     hover: Tween,
     press: Tween,
     on: Tween,
+    enabled: Tween,
     pressed: bool,
-    now: Instant,
 }
 
 type R = iced::Renderer;
@@ -140,8 +140,8 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, R> for Surface<'a, M> {
             hover: Tween::new(false, motion::HOVER),
             press: Tween::new(false, motion::HOVER),
             on: Tween::new(self.on, motion::TOGGLE),
+            enabled: Tween::new(self.on_press.is_some(), motion::HOVER),
             pressed: false,
-            now: Instant::now(),
         })
     }
 
@@ -215,14 +215,15 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, R> for Surface<'a, M> {
                 }
                 shell.capture_event();
             }
-            Event::Window(window::Event::RedrawRequested(_)) => state.now = now,
             _ => {}
         }
 
         state.hover.set(over, now);
         state.press.set(state.pressed && over, now);
         state.on.set(self.on, now);
-        if state.hover.busy(now) || state.press.busy(now) || state.on.busy(now) {
+        state.enabled.set(self.on_press.is_some(), now);
+        // 색 모드가 넘어가는 동안은 화면의 모든 색이 바뀐다
+        if [&state.hover, &state.press, &state.on, &state.enabled].iter().any(|t| t.busy(now)) || motion::mode_busy(now) {
             shell.request_redraw();
         }
     }
@@ -239,8 +240,8 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, R> for Surface<'a, M> {
     ) {
         let state = tree.state.downcast_ref::<State>();
         let now = Instant::now();
-        let phase = Phase { hover: state.hover.get(now), press: state.press.get(now), on: state.on.get(now), enabled: self.on_press.is_some() };
-        let look = (self.look)(crate::palette(theme), phase);
+        let phase = Phase { hover: state.hover.get(now), press: state.press.get(now), on: state.on.get(now), enabled: state.enabled.get(now) };
+        let look = (self.look)(&crate::palette(theme), phase);
         let bounds = layout.bounds();
 
         if look.background.a > 0.0 || look.border.width > 0.0 || look.shadow.color.a > 0.0 {

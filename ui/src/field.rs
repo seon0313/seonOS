@@ -12,7 +12,8 @@ pub fn field<'a, M: Clone + 'a>(placeholder: &str, value: &str, on_input: impl F
         .padding([10, 12])
         .style(|t, status| {
             let p = crate::palette(t);
-            let focused = matches!(status, text_input::Status::Focused { .. });
+            // Disabled = 접히는 중이라 소식을 못 받는 칸. 쓰던 모습 그대로 사라지게
+            let focused = matches!(status, text_input::Status::Focused { .. } | text_input::Status::Disabled);
             text_input::Style {
                 background: color(p.surface_3).into(),
                 border: Border { radius: radius::SM.into(), width: if focused { 2.0 } else { 0.0 }, color: color(p.primary) },

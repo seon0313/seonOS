@@ -77,6 +77,9 @@ fn view(app: &App) -> Element<'_, Message> {
     let content = scrollable(container(page).padding([20, 28]).width(Length::Fill));
 
     container(row![sidebar, content])
-        .style(|t| container::Style { background: Some(seon_ui::color(seon_ui::palette(t).surface_1).into()), ..Default::default() })
+        .style(|t| {
+            let p = seon_ui::palette(t);
+            container::Style { background: Some(seon_ui::color(p.surface_1).into()), text_color: Some(seon_ui::color(p.on_surface)), ..Default::default() }
+        })
         .into()
 }

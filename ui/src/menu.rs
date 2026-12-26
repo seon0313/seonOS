@@ -42,7 +42,7 @@ fn build<'a, M: Clone + 'a>(entries: Vec<Entry<'a, M>>, shadow: bool) -> Element
             let sh = p.shadow_float;
             container::Style {
                 background: Some(color(p.material_strong).into()),
-                border: Border { radius: radius::MD.into(), width: 1.0, color: crate::edge(p.material_strong, p) },
+                border: Border { radius: radius::MD.into(), width: 1.0, color: crate::edge(p.material_strong, &p) },
                 shadow: if shadow { Shadow { color: color(sh.color), offset: Vector::new(0.0, sh.y), blur_radius: sh.blur } } else { Shadow::default() },
                 ..Default::default()
             }
@@ -61,7 +61,7 @@ fn item<'a, M: Clone + 'a>(label: &'a str, shortcut: &'a str, msg: Option<M>) ->
         let fg = mix(color(p.on_surface), color(p.on_primary_container), s.hover);
         let bg = mix(Color::TRANSPARENT, color(p.primary_container), s.hover);
         let look = crate::Look::new(bg, fg).radius(radius::SM);
-        if s.enabled { look } else { crate::Look { text: alpha(color(p.on_surface_variant), 0.5), ..look } }
+        if s.enabled > 0.5 { look } else { crate::Look { text: alpha(color(p.on_surface_variant), 0.5), ..look } }
     })
     .on_press_maybe(msg)
     .padding([0, 10])

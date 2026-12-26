@@ -20,7 +20,7 @@ pub struct Fx {
     pub changed: Instant,
     pub now: Instant,
     pub enabled: bool,
-    pub palette: &'static Palette,
+    pub palette: Palette,
     /// 펼쳐진 앱 메뉴 (몇 번째 항목인지)
     pub open_menu: Option<usize>,
 }

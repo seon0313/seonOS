@@ -14,6 +14,7 @@ use iced::{alignment, font, window, Background, Border, Element, Event, Length, 
 use seon_anim::{preset, Animation};
 use seon_ipc::{Plate, Rect, Shade, Shape};
 use seon_theme::dock::{GAP, HEIGHT, MARGIN, PADDING, RADIUS};
+use seon_ui::motion::{self, Tween};
 use seon_ui::{alpha, color};
 
 use crate::apps::APPS;
@@ -56,6 +57,8 @@ struct State {
     started: Option<Instant>,
     /// 지금 그릴 모습
     frame: Frame,
+    /// 뒤 블러를 켜고 끄는 동안의 사이 재질
+    glass: Tween,
     icons: Vec<(Image, Rectangle)>,
     art: Art,
     names: Vec<Paragraph>,
@@ -64,11 +67,11 @@ struct State {
 impl State {
     fn target(&self) -> Frame {
         // 애니메이션을 끄면 커지지 않는다
-        self.pointer.filter(|_| seon_ui::motion::enabled()).map_or(Frame::REST, Frame::at)
+        self.pointer.filter(|_| motion::enabled()).map_or(Frame::REST, Frame::at)
     }
 
     fn progress(&self, now: Instant) -> f32 {
-        self.started.filter(|_| seon_ui::motion::enabled()).map_or(1.0, |s| Animation::starting_at(0.0, 1.0, preset::MICRO, s).value(now) as f32)
+        self.started.filter(|_| motion::enabled()).map_or(1.0, |s| Animation::starting_at(0.0, 1.0, preset::MICRO, s).value(now) as f32)
     }
 
     fn now(&self, now: Instant) -> Frame {
@@ -166,6 +169,7 @@ impl<M> Widget<M, Theme, Renderer> for Bar<M> {
             from: Frame::REST,
             started: None,
             frame: Frame::REST,
+            glass: Tween::new(self.blur, motion::TOGGLE),
             icons: vec![],
             art: Art::new(),
             names: APPS.iter().map(|a| name(a.name)).collect(),
@@ -235,7 +239,9 @@ impl<M> Widget<M, Theme, Renderer> for Bar<M> {
                     .collect();
                 state.art.trim();
                 seon_ipc::client::set_shape("seon-dock", self.shape(state, &place));
-                if state.started.is_some_and(|s| now.duration_since(s) < preset::MICRO.duration + Duration::from_millis(1)) && seon_ui::motion::enabled() {
+                state.glass.set(self.blur, now);
+                let growing = state.started.is_some_and(|s| now.duration_since(s) < preset::MICRO.duration + Duration::from_millis(1)) && motion::enabled();
+                if growing || state.glass.busy(now) || motion::mode_busy(now) {
                     shell.request_redraw();
                 }
             }
@@ -248,8 +254,9 @@ impl<M> Widget<M, Theme, Renderer> for Bar<M> {
         let place = Place::new(layout.bounds(), self.scale);
         let p = seon_ui::palette(theme);
         let quad = |bounds: Rectangle, border: Border| renderer::Quad { bounds, border, ..Default::default() };
-        let hairline = |radius: f32, material| Border { radius: radius.into(), width: 1.0, color: seon_ui::edge(material, p) };
-        let (material, strong) = if self.blur { (p.material, p.material_strong) } else { (p.material_solid, p.material_solid) };
+        let hairline = |radius: f32, material| Border { radius: radius.into(), width: 1.0, color: seon_ui::edge(material, &p) };
+        let glass = state.glass.get(Instant::now());
+        let (material, strong) = (p.material_solid.mix(p.material, glass), p.material_solid.mix(p.material_strong, glass));
 
         let plate = place.plate(&state.frame);
         r.fill_quad(quad(plate, hairline(RADIUS, material)), Background::Color(color(material)));

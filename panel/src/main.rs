@@ -25,6 +25,7 @@ use iced_layershell::to_layer_message;
 use modules::Module;
 use seon_config::Settings as Config;
 use seon_ipc::{Focus, MenuAddress};
+use seon_ui::Look;
 use system::System;
 use ui::Fx;
 
@@ -153,6 +154,7 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
         Message::Control(msg) => {
             let Some(control) = &mut panel.control else { return Task::none() };
             task = control.update(msg, &mut panel.system, &mut panel.config);
+            seon_ui::motion::set_mode(panel.config.mode);
             // 알약의 아이콘도 바로 따라오게
             return Task::batch([task, notify(panel, &Message::Frame)]);
         }
@@ -174,6 +176,7 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
         }
         Message::Config(config) => {
             seon_ui::motion::set_enabled(config.animations);
+            seon_ui::motion::set_mode(config.mode);
             panel.config = config;
             return Task::none();
         }
@@ -240,25 +243,30 @@ fn bar(panel: &Panel) -> Element<'_, Message, Theme> {
         fill_mode: rule::FillMode::Full,
         snap: true,
     });
-    let p = panel.config.palette();
+    let bar = container(column![container(bar).padding([0, 10]).height(Length::Fill).align_y(Alignment::Center), line]).height(Length::Fill);
     // 블러가 켜져 있으면 재질(반투명), 아니면 거의 불투명 (뒤는 컴포지터가 흐리게 처리)
-    let material = if panel.config.blur { p.material } else { p.material_solid };
-    container(column![container(bar).padding([0, 10]).height(Length::Fill).align_y(Alignment::Center), line])
-        .style(move |_| container::Style { background: Some(seon_ui::color(material).into()), ..Default::default() })
+    seon_ui::surface(bar, |p, s| Look::new(seon_ui::color(p.material_solid.mix(p.material, s.on)), seon_ui::color(p.on_surface)))
+        .selected(panel.config.blur)
+        .width(Length::Fill)
+        .height(Length::Fill)
         .into()
 }
 
 fn side<'a>(panel: &Panel, slots: &'a [Slot]) -> Row<'a, Message> {
     let now = Instant::now();
+    let animations = panel.config.animations;
     let open_menu = panel.dropdown.as_ref().filter(|d| d.is_open()).map(|d| d.index);
-    let fx = |s: &Slot| Fx { changed: s.changed, now, enabled: panel.config.animations, palette: panel.config.palette(), open_menu };
+    let palette = seon_ui::palette(&seon_ui::theme(panel.config.mode));
+    let fx = move |s: &Slot| Fx { changed: s.changed, now, enabled: animations, palette, open_menu };
     let items = slots.iter().filter_map(move |s| s.module.view(&fx(s)));
     row(items).spacing(2).align_y(Alignment::Center)
 }
 
 fn subscription(panel: &Panel) -> Subscription<Message> {
     let now = Instant::now();
-    let animating = panel.config.animations && panel.left.iter().chain(&panel.status).chain(&panel.right).any(|s| Fx::animating(s.changed, now));
+    let fading = panel.config.animations && panel.left.iter().chain(&panel.status).chain(&panel.right).any(|s| Fx::animating(s.changed, now));
+    // 상단바의 글자와 아이콘은 색을 정해서 만든다 → 색 모드가 넘어가는 동안 다시 만든다
+    let animating = fading || seon_ui::motion::mode_busy(now) || seon_ui::motion::mode_busy(now - Duration::from_millis(50));
     Subscription::batch([
         Subscription::run(events),
         if animating { iced::time::every(Duration::from_millis(16)).map(|_| Message::Frame) } else { Subscription::none() },

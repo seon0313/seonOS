@@ -11,41 +11,56 @@
 //! | 슬라이더 | slider.rs | `.slider` |
 //! | 카드 + 행 | card.rs | `.card`, `.row` |
 //! | 메뉴 | menu.rs | `.menu` |
+//! | 갈아 끼우기 (글자·아이콘이 바뀔 때) | swap.rs | |
+//! | 접었다 펴기 | reveal.rs, cap.rs | |
+//! | 드나들고 순서가 바뀌는 목록 | rows.rs | |
+//! | 화면 넘기기 | pages.rs | |
 //! | 글자 단계 | text.rs | Display ~ Caption |
 //! | SVG 아이콘 (반투명 선이 정확한) | icon.rs | |
 //!
 //! 앱은 `.theme(|_| seon_ui::theme(mode))` 만 주면 부품들이 알아서 그 모드의 색을 쓴다.
 
 pub mod button;
+pub mod cap;
 pub mod card;
 pub mod chip;
 pub mod field;
 pub mod icon;
 pub mod menu;
 pub mod motion;
+pub mod pages;
+pub mod reveal;
+pub mod rows;
 pub mod segmented;
 pub mod slider;
 pub mod surface;
+pub mod swap;
 pub mod switch;
 pub mod text;
 
 pub use button::{button, Kind};
+pub use cap::cap;
 pub use card::{card, row, section};
 pub use chip::chip;
 pub use field::field;
-pub use icon::{glyph, icon};
+pub use icon::{gauge, glyph, icon};
 pub use menu::{menu, menu_surface, Entry};
+pub use pages::pages;
+pub use reveal::{reveal, unroll};
+pub use rows::rows;
 pub use segmented::{segmented, segmented_wide};
 pub use slider::slider;
 pub use surface::{surface, Look, Phase, Surface};
+pub use swap::swap;
 pub use switch::switch;
 
 pub use seon_theme::{radius, Mode, Palette, Rgba};
 
 use iced::{Color, Theme};
 
-/// 모드에 맞는 iced 테마. 부품은 이 테마의 밝기로 팔레트를 고른다 (`palette`)
+/// 모드에 맞는 iced 테마. 모드가 바뀌면 부품의 색(`palette`)은 배경 그림과 같은 속도로 넘어간다
 pub fn theme(mode: Mode) -> Theme {
+    motion::set_mode(mode);
     let p = mode.palette();
     Theme::custom(
         if mode == Mode::Dark { "seonOS 어두움" } else { "seonOS 밝음" },
@@ -60,9 +75,14 @@ pub fn theme(mode: Mode) -> Theme {
     )
 }
 
-/// 테마 → 팔레트 (어두운 테마면 DARK)
-pub fn palette(theme: &Theme) -> &'static Palette {
-    if theme.extended_palette().is_dark { &seon_theme::palette::DARK } else { &seon_theme::palette::LIGHT }
+/// 지금 칠할 색들: 모드가 바뀌는 동안은 두 모드 사이, 덩어리째 나타나거나 사라지는 동안은 그만큼 옅게 (motion.rs)
+pub fn palette(theme: &Theme) -> Palette {
+    motion::palette(theme.extended_palette().is_dark)
+}
+
+/// 잘못됐음을 알리는 빨강
+pub fn danger() -> Color {
+    seon_theme::color::CLOSE.faded(motion::opacity()).into()
 }
 
 pub fn color(c: Rgba) -> Color {
@@ -71,7 +91,7 @@ pub fn color(c: Rgba) -> Color {
 
 /// 누를 수 있는 것 위의 상태 레이어: 호버·누름 정도에 맞춰 옅은 막을 덮는다 (재질 위에서도 보이는 회색)
 pub fn touch(base: Color, s: &Phase) -> Color {
-    over(base, seon_theme::color::TOUCH.alpha(0.16 + 0.10 * s.press), s.hover.max(s.press))
+    over(base, seon_theme::color::TOUCH.alpha(0.16 + 0.10 * s.press).faded(motion::opacity()), s.hover.max(s.press))
 }
 
 /// 두 색 사이 (t = 0 → a, 1 → b)

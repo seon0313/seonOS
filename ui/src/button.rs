@@ -32,7 +32,8 @@ pub fn button<'a, M: Clone + 'a>(label: impl text::IntoFragment<'a>, kind: Kind)
             Kind::Text => Look::new(layer(Color::TRANSPARENT), color(p.primary)),
         };
         let look = look.radius(radius::FULL);
-        if s.enabled { look } else { Look { text: crate::alpha(look.text, 0.38), background: crate::alpha(look.background, 0.38), ..look } }
+        let k = 0.38 + 0.62 * s.enabled;
+        Look { text: crate::alpha(look.text, k), background: crate::alpha(look.background, k), ..look }
     })
     .padding([0, pad])
     .height(HEIGHT)
