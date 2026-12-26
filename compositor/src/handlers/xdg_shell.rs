@@ -27,6 +27,10 @@ impl XdgShellHandler for Seon {
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
         self.minimized.retain(|(w, _)| w.toplevel() != Some(&surface));
+        // 사라지는 창에 다시 포커스를 주지 않게 먼저 뺀다
+        if let Some(window) = self.window_for_surface(surface.wl_surface()) {
+            self.space.unmap_elem(&window);
+        }
         self.redraw();
         self.focus_top_window();
         self.broadcast_windows();
