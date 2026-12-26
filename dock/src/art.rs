@@ -26,12 +26,13 @@ const CORNER: f32 = 3.1;
 
 fn svg(icon: &Icon, pressed: bool) -> String {
     let tile = superellipse_rect(64.0, 64.0, RADIUS, CORNER);
-    let edge = superellipse_rect(63.0, 63.0, RADIUS - 0.5, CORNER);
+    // 테두리는 선이 아니라 바깥 - 안쪽 모양으로 칠한다 (1픽셀보다 가는 선은 자리가 어긋나게 그려진다)
+    let inner = superellipse_rect(62.0, 62.0, RADIUS - 1.0, CORNER);
     let Icon { base, art, edge: line } = icon;
     // 누르는 동안 살짝 어둡게 (밝기 0.82)
     let shade = if pressed { format!(r#"<path d="{tile}" fill="black" fill-opacity="0.18"/>"#) } else { String::new() };
     format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><clipPath id="t"><path d="{tile}"/></clipPath></defs><path d="{tile}" fill="{base}"/><g clip-path="url(#t)">{art}</g><path d="{edge}" transform="translate(0.5 0.5)" fill="none" stroke="{line}" stroke-width="1"/>{shade}</svg>"#
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><clipPath id="t"><path d="{tile}"/></clipPath></defs><path d="{tile}" fill="{base}"/><g clip-path="url(#t)">{art}</g><mask id="e"><rect width="64" height="64" fill="white"/><path d="{inner}" transform="translate(1 1)" fill="black"/></mask><path d="{tile}" fill="{line}" mask="url(#e)"/>{shade}</svg>"#
     )
 }
 
