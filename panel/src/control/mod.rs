@@ -252,7 +252,7 @@ impl Control {
             return Task::none();
         }
         let name = failed.unwrap();
-        match network(system, &name).map(|n| n.security) {
+        match network(system, &name).filter(|n| n.link == Link::None).map(|n| n.security) {
             Some(wifi::Security::Psk | wifi::Security::Sae) if self.asking.is_none() => self.ask(name, true),
             _ => Task::none(),
         }

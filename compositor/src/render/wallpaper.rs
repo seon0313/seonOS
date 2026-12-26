@@ -19,7 +19,7 @@ use smithay::{
             ImportMem, Renderer,
         },
     },
-    utils::{Logical, Physical, Point, Size, Transform},
+    utils::{Logical, Physical, Point, Rectangle, Size, Transform},
 };
 
 /// 배경이 바뀔 때 겹쳐 넘어가는 시간
@@ -87,7 +87,8 @@ impl Wallpaper {
                 1,
                 Transform::Normal,
                 Some(alpha.value(now) as f32),
-                None,
+                // 그림 전체 (안 주면 화면의 논리 크기만큼만 잘라 써서 배율이 1 이 아닐 때 확대된다)
+                Some(Rectangle::from_size((t.area.w as f64, t.area.h as f64).into())),
                 Some(size),
                 None,
                 Kind::Unspecified,
