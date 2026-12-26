@@ -16,9 +16,11 @@ seonOS/
 ├── wallpapers/             바탕화면 그림 (밝은·어두운 짝 + 미리보기) ← 배경 추가는 여기
 ├── theme/                  공용 디자인 값 (어두움/밝음 팔레트, 모서리, 크기, 초타원 모양) — design/tokens.css 를 코드로
 ├── ui/                     공용 UI 부품 (iced) — design/components.css 를 위젯으로, 애니메이션 포함
-│   └── examples/gallery.rs 부품 모음 (스타일 시트와 비교용)
+│   └── examples/           gallery.rs 부품 모음 (스타일 시트와 비교용), cursors.rs 포인터 모양 모음
 ├── design/                 디자인 예제 (HTML → 이미지). 여기서 정하고 theme/ 에 옮긴다
 ├── icons/                  공용 아이콘 (Wi-Fi, 배터리 0~100, 창 버튼 글리프) — 모두 같은 디자인 규칙
+│   ├── cursors/            마우스 포인터 그림 25개 (SVG, 32 격자)
+│   └── src/cursor.rs       포인터 크기, 클릭 지점, 이름표
 ├── ipc/                    컴포지터 ↔ 셸 UI 통신 (포커스된 앱, 열린 창, 재질 판 모양, 레이어 숨기기)
 ├── settings/src/           설정 앱 (iced + seon-ui): 왼쪽 섹션 목록 + 오른쪽 카드들
 │   ├── ui.rs               설정 앱만 쓰는 부품 (사이드바, 목록 항목)
@@ -55,11 +57,13 @@ seonOS/
     ├── ipc.rs              셸 UI 와 통신 (유닉스 소켓)
     ├── settings.rs         설정 파일 변경 감지 → 반영
     ├── decorations/        서버측 타이틀바: mod.rs (버튼 배치·클릭), draw.rs (SVG → 텍스처)
+    ├── cursor/             마우스 포인터: mod.rs (앱의 요청), art.rs (SVG → 픽셀), theme.rs (테마 파일로 내보내기)
     ├── render/             화면 그리기 (백엔드와 무관)
     │   ├── mod.rs          레이어·창 순서대로 그리기
     │   ├── plate.rs/.frag  셸 UI 의 반투명 판 (모양, 채도), 메뉴·제어센터가 나타나고 사라지는 애니메이션
     │   ├── blur.rs/.frag   판 뒤 블러 (가우시안)
     │   ├── wallpaper.rs    바탕화면 그림 (화면에 맞춰 줄이기, 겹쳐 바꾸기)
+    │   ├── pointer.rs      마우스 포인터
     │   ├── tone.rs         색 모드·블러가 바뀌는 동안의 사이 모습
     │   ├── shadow.rs/.frag 창·독·메뉴 그림자 + 창 테두리
     │   └── rounded.rs/.frag    창 본문 둥근 모서리
@@ -214,6 +218,16 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 ## 언제 그리나
 
 바뀐 게 있을 때만 그린다: 창이나 셸 UI 가 새 그림을 냄, 설정이 바뀜, 애니메이션이 진행 중. 가만히 있으면 컴포지터도 셸 UI 도 쉰다.
+마우스만 움직였으면(`redraw_pointer`) 판 뒤 블러는 다시 계산하지 않고 지난번 것을 쓴다. 도는 포인터가 떠 있는 동안은 매 프레임 그린다.
+
+## 마우스 포인터 (`icons/src/cursor.rs`, `compositor/src/cursor/`)
+
+바깥 시스템의 포인터를 숨기고 컴포지터가 직접 그린다. 크기는 `SIZE`(28) 하나로 정하고, 클릭 지점도 같은 비율로 줄어 화면 픽셀에 맞춰진다.
+
+- 앱이 이름으로 부탁(`cursor-shape-v1`)하면 그 모양, 직접 그린 그림(`wl_pointer.set_cursor`)을 주면 그 그림, 숨기라면 숨긴다
+- 바탕화면과 타이틀바에서는 기본 화살표. 마우스가 가만히 있어도 그 아래 창이 바뀌면 모양이 따라간다
+- 포인터 테마 파일만 읽는 앱도 같은 모양을 쓰게, 켤 때 `$XDG_RUNTIME_DIR/seonos/icons` 에 테마를 만들고 컴포지터가 띄우는 앱에 `XCURSOR_*` 로 알려준다
+- 모양 추가: `icons/cursors/` 에 SVG → `icons/src/cursor.rs` 의 `ALL` 에 한 줄. 확인은 `cargo run -p seon-ui --example cursors` (seonOS 안에서)
 
 ## 창 타이틀바 (`compositor/src/decorations/`)
 

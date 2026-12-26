@@ -5,6 +5,7 @@
 //!   backend   - 화면 출력/입력 장치 (지금은 winit = 기존 데스크탑 위 창으로 실행)
 //!   render    - 화면 그리기 (블러 포함). 백엔드와 무관
 //!   handlers  - Wayland 프로토콜 처리 (xdg-shell, layer-shell 등)
+//!   cursor    - 마우스 포인터 (앱이 부탁한 모양, 그림, 테마)
 //!   input     - 입력 이벤트 → 단축키 or 클라이언트 전달
 //!   ipc       - 패널 등 셸 UI 에 포커스 변경 알림 (유닉스 소켓)
 //!   keybinds  - 단축키 테이블
@@ -12,6 +13,7 @@
 //!   wm        - 윈도우 관리 정책 (배치, 포커스, 이동)
 
 mod backend;
+mod cursor;
 mod decorations;
 mod handlers;
 mod input;
@@ -40,6 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let request_redraw = backend::winit::init(&mut event_loop, &mut state)?;
     settings::init(&mut event_loop, &mut state);
 
+    cursor::theme::export();
     for cmd in AUTOSTART {
         state.spawn(cmd);
     }
@@ -54,6 +57,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     event_loop.run(None, &mut state, |state| {
         state.space.refresh();
         state.popups.cleanup();
+        state.recheck_pointer();
         // 바뀐 게 있을 때만 그린다
         if state.dirty {
             request_redraw();

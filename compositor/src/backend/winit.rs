@@ -6,7 +6,7 @@ use smithay::{
         renderer::{damage::OutputDamageTracker, gles::{ffi, GlesRenderer}},
         winit::{self, WinitEvent},
     },
-    desktop::layer_map_for_output,
+    desktop::{layer_map_for_output, utils::send_frames_surface_tree},
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::calloop::{
         channel,
@@ -21,6 +21,8 @@ use crate::{render, Seon};
 /// 돌려주는 함수를 부르면 다음 프레임을 그린다
 pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Result<impl Fn(), Box<dyn std::error::Error>> {
     let (mut backend, winit) = winit::init::<GlesRenderer>()?;
+    // 바깥 데스크톱의 포인터는 숨기고 우리 것을 그린다 (cursor/)
+    backend.window().set_cursor_visible(false);
 
     // 설정 앱의 "이 컴퓨터 정보"에 보여줄 그래픽 이름 (자식 프로그램에 환경 변수로 전해진다)
     if let Some(name) = gpu_name(backend.renderer()) {
@@ -64,12 +66,17 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Resu
         }
         WinitEvent::Redraw => {
             state.dirty = false;
+            let scene_dirty = std::mem::take(&mut state.scene_dirty);
             let mut backend = backend.borrow_mut();
             let size = backend.window_size();
             {
                 let (renderer, mut fb) = backend.bind().unwrap();
-                if render::render(renderer, &mut fb, &mut damage_tracker, &mut effects, state, &output) {
-                    state.redraw(); // 아직 움직이는 중
+                let moving = render::render(renderer, &mut fb, &mut damage_tracker, &mut effects, state, &output, scene_dirty);
+                // 아직 움직이는 중
+                if moving.scene {
+                    state.redraw();
+                } else if moving.pointer {
+                    state.redraw_pointer();
                 }
             }
             backend.submit(Some(&[Rectangle::from_size(size)])).unwrap();
@@ -81,6 +88,9 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Resu
             }
             for layer in layer_map_for_output(&output).layers() {
                 layer.send_frame(&output, time, Some(Duration::ZERO), |_, _| Some(output.clone()));
+            }
+            if let Some(surface) = state.cursor.surface() {
+                send_frames_surface_tree(surface, &output, time, Some(Duration::ZERO), |_, _| Some(output.clone()));
             }
         }
         WinitEvent::CloseRequested => state.loop_signal.stop(),

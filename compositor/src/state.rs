@@ -12,6 +12,7 @@ use smithay::{
     },
     wayland::{
         compositor::{CompositorClientState, CompositorState},
+        cursor_shape::CursorShapeManagerState,
         output::OutputManagerState,
         selection::data_device::DataDeviceState,
         shell::{
@@ -43,6 +44,10 @@ pub struct Seon {
     pub next_shapes: HashMap<String, seon_ipc::Shape>,
     /// 다음에 다시 그려야 하나 (`redraw`). 아무것도 안 바뀌면 그리지 않는다
     pub dirty: bool,
+    /// 포인터만 말고 화면 내용도 바뀌었나 (포인터만 움직였으면 판 뒤 블러는 다시 만들지 않는다)
+    pub scene_dirty: bool,
+    /// 마우스 포인터의 모양
+    pub cursor: crate::cursor::Cursor,
     /// 메뉴 바깥을 눌러 닫은 클릭: 뗄 때도 앱에 전달하지 않는다
     pub swallow_release: bool,
     /// 마우스가 컴포지터 창 밖에 있나
@@ -66,6 +71,7 @@ pub struct Seon {
     pub data_device_state: DataDeviceState,
     pub viewporter_state: ViewporterState,
     pub fractional_scale_state: FractionalScaleManagerState,
+    pub cursor_shape_state: CursorShapeManagerState,
 
     /// 시스템 설정 (settings.rs 가 갱신)
     pub settings: seon_config::Settings,
@@ -96,6 +102,8 @@ impl Seon {
             shapes: Default::default(),
             next_shapes: Default::default(),
             dirty: true,
+            scene_dirty: true,
+            cursor: Default::default(),
             swallow_release: false,
             pointer_outside: false,
             gtk_shells: vec![],
@@ -113,6 +121,7 @@ impl Seon {
             data_device_state: DataDeviceState::new::<Self>(&dh),
             viewporter_state: ViewporterState::new::<Self>(&dh),
             fractional_scale_state: FractionalScaleManagerState::new::<Self>(&dh),
+            cursor_shape_state: CursorShapeManagerState::new::<Self>(&dh),
             settings: Default::default(),
             display_handle: dh,
         }
@@ -120,6 +129,11 @@ impl Seon {
 
     /// 화면에 보이는 게 바뀌었다 → 이번 이벤트 처리가 끝나면 다시 그린다
     pub fn redraw(&mut self) {
+        (self.dirty, self.scene_dirty) = (true, true);
+    }
+
+    /// 마우스 포인터만 바뀌었다
+    pub fn redraw_pointer(&mut self) {
         self.dirty = true;
     }
 
@@ -130,7 +144,7 @@ impl Seon {
         // 같은 폴더의 seonOS 바이너리 우선 (cargo run 으로 실행해도 seon-panel 등을 찾도록)
         let local = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(bin))).filter(|p| p.exists());
         let bin = local.map_or(bin.into(), |p| p.into_os_string());
-        match std::process::Command::new(bin).args(parts).env("WAYLAND_DISPLAY", &self.socket_name).spawn() {
+        match std::process::Command::new(bin).args(parts).env("WAYLAND_DISPLAY", &self.socket_name).envs(crate::cursor::theme::env()).spawn() {
             // 종료된 자식 프로세스 회수 (좀비 방지)
             Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
             Err(e) => tracing::warn!("failed to spawn {cmd}: {e}"),

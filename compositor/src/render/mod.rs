@@ -1,18 +1,20 @@
 //! 화면 그리기. 백엔드(winit, 나중에 udev)는 프레임마다 `render` 만 호출하면 된다.
 //!
-//! 그리는 순서 (앞 → 뒤): Overlay 레이어 → Top 레이어(+판 블러·그림자) → 창(+타이틀바, 둥근 모서리, 그림자) → Bottom → Background → 바탕화면
+//! 그리는 순서 (앞 → 뒤): 마우스 포인터 → Overlay 레이어 → Top 레이어(+판 블러·그림자) → 창(+타이틀바, 둥근 모서리, 그림자) → Bottom → Background → 바탕화면
 //!
 //!   plate.rs     - 셸 레이어의 반투명 판 모양, 메뉴·제어센터가 나타나고 사라지는 정도
 //!   blur.rs      - 판 뒤 블러
 //!   wallpaper.rs - 바탕화면 그림과 겹쳐 바꾸기
 //!   tone.rs      - 색 모드와 블러가 바뀌는 동안의 사이 모습
 //!   shadow.rs    - 창·판 그림자 + 창 테두리
+//!   pointer.rs   - 마우스 포인터
 //!   rounded.rs   - 창 본문 둥근 모서리
 //!
-//! `render` 는 아직 움직이는 게 있으면 true 를 돌려준다 → 백엔드가 다음 프레임도 그린다. 없으면 무언가 바뀔 때까지 쉰다.
+//! `render` 는 아직 움직이는 것(`Moving`)을 돌려준다 → 백엔드가 다음 프레임도 그린다. 없으면 무언가 바뀔 때까지 쉰다.
 
 mod blur;
 pub mod plate;
+mod pointer;
 mod rounded;
 mod shadow;
 mod tone;
@@ -40,6 +42,7 @@ use smithay::{
 };
 
 use blur::Blur;
+use pointer::Pointer;
 use rounded::Rounded;
 use seon_theme::Palette;
 use tone::Tone;
@@ -62,6 +65,7 @@ pub struct Effects {
     blur: Blur,
     wallpaper: Wallpaper,
     tone: Tone,
+    pointer: Pointer,
     programs: Programs,
 }
 
@@ -74,11 +78,17 @@ impl Effects {
     /// `ready` = 뒤에서 준비하던 그림이 다 됐으니 다시 그리라는 신호 (다른 스레드에서 불린다)
     pub fn new(renderer: &mut GlesRenderer, ready: impl Fn() + Send + 'static) -> Self {
         let programs = Programs { shadow: shadow::program(renderer), rounded: rounded::program(renderer) };
-        Self { blur: Blur::new(renderer), wallpaper: Wallpaper::new(ready), tone: Tone::default(), programs }
+        Self { blur: Blur::new(renderer), wallpaper: Wallpaper::new(ready), tone: Tone::default(), pointer: Pointer::new(), programs }
     }
 }
 
-/// 한 프레임. 아직 움직이는 중이면 true
+/// 아직 움직이는 중이라 다음 프레임도 그려야 하는 것
+pub struct Moving {
+    pub scene: bool,
+    pub pointer: bool,
+}
+
+/// 한 프레임. scene_dirty = 지난 프레임 뒤로 화면 내용이 바뀌었나 (false 면 포인터만)
 pub fn render(
     renderer: &mut GlesRenderer,
     fb: &mut GlesTarget<'_>,
@@ -86,7 +96,8 @@ pub fn render(
     fx: &mut Effects,
     state: &Seon,
     output: &Output,
-) -> bool {
+    scene_dirty: bool,
+) -> Moving {
     let now = Instant::now();
     let settings = &state.settings;
     let scale = Scale::from(output.current_scale().fractional_scale());
@@ -111,13 +122,13 @@ pub fn render(
     let clear = tone.palette.surface_1;
     let clear = Color32F::new(clear.0 as f32 / 255.0, clear.1 as f32 / 255.0, clear.2 as f32 / 255.0, 1.0);
 
-    // 블러가 필요한 판이 있으면, 그 아래 장면을 흐린 텍스처로 준비
+    // 블러가 필요한 판이 있으면, 그 아래 장면을 흐린 텍스처로 준비 (포인터만 움직였으면 지난번 것 그대로)
     let blur_on = tone.blur > 0.0 && top.iter().any(|(_, _, plates)| !plates.is_empty());
-    if blur_on {
+    if blur_on && scene_dirty {
         fx.blur.capture(renderer, output, clear, |r, s| below(r, &fx.programs, &tone.palette, &wallpaper, state, output, s));
     }
 
-    let mut elems: Vec<Elem> = vec![];
+    let (mut elems, spinning) = fx.pointer.elements(renderer, state, scale, now);
     for (layer, look, plates) in &top {
         elems.extend(layer_elems(renderer, output, layer, scale, *look).into_iter().map(Elem::from));
         if blur_on {
@@ -130,7 +141,7 @@ pub fn render(
     if let Err(e) = damage.render_output(renderer, fb, 0, &elems, clear) {
         tracing::warn!("render failed: {e:?}");
     }
-    moving
+    Moving { scene: moving, pointer: spinning }
 }
 
 /// 창(+타이틀바) + Bottom/Background 레이어 + 바탕화면 (블러의 재료이기도 함)

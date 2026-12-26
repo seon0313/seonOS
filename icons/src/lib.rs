@@ -6,6 +6,8 @@
 //!
 //! 상태(신호 세기, 잔량 ...)는 SVG 를 코드로 만들어서 반영한다.
 
+pub mod cursor;
+
 pub const STROKE: f64 = 2.3;
 pub const GLYPH_STROKE: f64 = 1.5;
 /// 잉크(글자색) 자리. 앱이 `ink` 로 모드에 맞는 색으로 바꾼다 (어두우면 흰색, 밝으면 검정)

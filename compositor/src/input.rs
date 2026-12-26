@@ -7,13 +7,19 @@ use smithay::{
         keyboard::FilterResult,
         pointer::{AxisFrame, ButtonEvent, MotionEvent},
     },
+    desktop::Window,
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Logical, Point, SERIAL_COUNTER},
 };
 
 use crate::{
+    decorations::Hit,
     keybinds::{self, Action},
     Seon,
 };
+
+/// 마우스 아래에 있는 것: 타이틀바(컴포지터가 받는다) 또는 앱 표면과 그 위치
+type Under = (Option<(Window, Hit)>, Option<(WlSurface, Point<f64, Logical>)>);
 
 impl Seon {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
@@ -73,17 +79,38 @@ impl Seon {
         }
     }
 
+    fn under_pointer(&self, pos: Point<f64, Logical>) -> Under {
+        // 메뉴나 제어센터가 열려 있으면 그 아래 것들은 반응하지 않는다
+        if self.covered_by_popup(pos) {
+            return (None, None);
+        }
+        let hover = self.titlebar_at(pos);
+        let under = if hover.is_some() { None } else { self.surface_under(pos) };
+        (hover, under)
+    }
+
     fn pointer_moved(&mut self, pos: Point<f64, Logical>, time: u32) {
         self.pointer_outside = false;
-        // 메뉴나 제어센터가 열려 있으면 그 아래 것들은 반응하지 않는다
-        let blocked = self.covered_by_popup(pos);
-        // 타이틀바 위면 앱 대신 컴포지터가 마우스를 받는다
-        let hover = if blocked { None } else { self.titlebar_at(pos) };
+        self.cursor.seen = true;
+        self.redraw_pointer();
+        let (hover, under) = self.under_pointer(pos);
         self.set_deco_hover(hover);
-        let under = if blocked || self.deco_hover.is_some() { None } else { self.surface_under(pos) };
         let pointer = self.seat.get_pointer().unwrap();
         pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time });
         pointer.frame(self);
+    }
+
+    /// 마우스는 가만히 있는데 그 아래가 바뀌었으면 새로 알린다 (창이 열리거나 닫히면 포인터 모양도 따라간다)
+    pub fn recheck_pointer(&mut self) {
+        let pointer = self.seat.get_pointer().unwrap();
+        if !self.scene_dirty || !self.cursor.seen || self.pointer_outside || pointer.is_grabbed() {
+            return;
+        }
+        let pos = pointer.current_location();
+        let (hover, under) = self.under_pointer(pos);
+        if hover != self.deco_hover || under.map(|(s, _)| s) != pointer.current_focus() {
+            self.pointer_moved(pos, self.start_time.elapsed().as_millis() as u32);
+        }
     }
 
     /// 마우스가 컴포지터 창 밖으로 나감
@@ -96,11 +123,14 @@ impl Seon {
         self.set_deco_hover(None);
         let time = self.start_time.elapsed().as_millis() as u32;
         let location = pointer.current_location();
+        // 짐작이 틀려 아직 안에 있을 수도 있으니 포인터 모양은 그대로 둔다
+        let image = self.cursor.image.clone();
         pointer.motion(self, None, &MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time });
         pointer.frame(self);
+        self.set_cursor(image);
     }
 
-    fn set_deco_hover(&mut self, hover: Option<(smithay::desktop::Window, crate::decorations::Hit)>) {
+    fn set_deco_hover(&mut self, hover: Option<(Window, Hit)>) {
         if self.deco_hover != hover {
             self.deco_hover = hover;
             self.redraw();

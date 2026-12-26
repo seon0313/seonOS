@@ -41,6 +41,7 @@ impl Seon {
         for l in smithay::desktop::layer_map_for_output(&output).layers() {
             l.with_surfaces(|s, _| surfaces.push(s.clone()));
         }
+        surfaces.extend(self.cursor.surface().cloned());
         surfaces.iter().for_each(|s| self.sync_surface_scale(s));
     }
 
