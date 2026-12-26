@@ -6,17 +6,24 @@
 mod app_menu;
 mod app_name;
 mod battery;
+mod bluetooth;
 mod clock;
 mod logo;
 mod wifi;
 
 use iced::{Element, Task};
 
-use crate::{ui::Fx, Message};
+pub use clock::minute_now;
+
+use crate::{system::System, ui::Fx, Message};
 
 pub trait Module: std::fmt::Debug {
-    /// 1초마다 호출. 상태 표시 모듈(시계, 배터리 ...)용
-    fn tick(&mut self) {}
+    /// 기기 상태 (배터리, Wi-Fi ...). 바뀔 때마다 불린다
+    fn system(&mut self, _system: &System) {}
+    /// 내용이 바뀌면 다시 페이드인 할까. 켜고 끄는 상태 아이콘은 깜빡여 보이므로 처음 한 번만
+    fn fades(&self) -> bool {
+        true
+    }
     /// 모든 메시지(Focus, ...)가 모든 모듈에 전달된다. 필요한 것만 처리
     fn update(&mut self, _msg: &Message) -> Task<Message> {
         Task::none()
@@ -32,7 +39,7 @@ pub fn left() -> Vec<Box<dyn Module>> {
 
 /// 오른쪽 상태 묶음 (한 알약 안), 왼→오 순서
 pub fn status() -> Vec<Box<dyn Module>> {
-    vec![Box::new(wifi::Wifi::default()), Box::new(battery::Battery::default())]
+    vec![Box::new(wifi::Wifi::default()), Box::new(bluetooth::Bluetooth::default()), Box::new(battery::Battery::default())]
 }
 
 /// 맨 오른쪽, 왼→오 순서

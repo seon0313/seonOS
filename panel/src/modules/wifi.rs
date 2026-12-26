@@ -1,24 +1,22 @@
 use iced::Element;
 
 use super::Module;
-use crate::{ui::{self, Fx}, Message};
+use crate::{system::System, ui::{self, Fx}, Message};
 use seon_icons as icons;
 
-/// /proc/net/wireless 의 신호 세기(0~70) → 막대 0~3
+/// 막대 0~3. 꺼져 있거나 연결이 없거나 장치가 없으면 흐리게
 #[derive(Debug, Default)]
 pub struct Wifi {
     level: Option<u8>,
 }
 
 impl Module for Wifi {
-    fn tick(&mut self) {
-        let data = std::fs::read_to_string("/proc/net/wireless").unwrap_or_default();
-        let quality: Option<u32> = data
-            .lines()
-            .nth(2)
-            .and_then(|l| l.split_whitespace().nth(2))
-            .and_then(|q| q.trim_end_matches('.').parse().ok());
-        self.level = quality.map(|q| (q * 4 / 71).min(3) as u8);
+    fn system(&mut self, system: &System) {
+        self.level = system.wifi.as_ref().filter(|w| w.on).and_then(|w| w.connected()).map(|n| n.level);
+    }
+
+    fn fades(&self) -> bool {
+        false
     }
 
     fn view(&self, fx: &Fx) -> Option<Element<'_, Message>> {

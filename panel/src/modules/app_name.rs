@@ -22,6 +22,8 @@ impl Module for AppName {
             self.name = match f.app_id.as_str() {
                 "" if f.title.is_empty() => "데스크탑".into(),
                 "" => f.title.clone(),
+                // seonOS 앱은 창 제목이 곧 이름 (설정)
+                id if id.starts_with("seon-") => f.title.clone(),
                 id => desktop_name(id).unwrap_or_else(|| fallback(id)),
             };
         }

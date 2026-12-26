@@ -4,10 +4,10 @@
 use std::time::{Duration, Instant};
 
 use iced::widget::{container, image, text, Container, Image, Text};
-use iced::{border, font, Color, Element};
+use iced::{font, Color, Element};
 use seon_anim::{preset, Animation};
 use seon_theme::{radius, Palette};
-use seon_ui::{color, over, Look, Surface};
+use seon_ui::{color, mix, over, touch, Look, Surface};
 
 pub const TEXT_SIZE: f32 = 13.0;
 /// 항목 높이 (`.panel .item`)
@@ -48,6 +48,11 @@ impl Fx {
         seon_ui::icon(&seon_icons::ink(&svg_source, (c.0, c.1, c.2)), width, height).opacity(self.alpha(i))
     }
 
+    /// 흐린 아이콘 (꺼짐)
+    pub fn dim_icon(&self, i: usize, svg_source: String, width: f32, height: f32, dim: f32) -> Image<image::Handle> {
+        self.icon(i, svg_source, width, height).opacity(self.alpha(i) * dim)
+    }
+
     /// 페이드가 진행 중인가 (다음 프레임을 그려야 하나)
     pub fn animating(changed: Instant, now: Instant) -> bool {
         now.duration_since(changed) < preset::OPEN.duration + STAGGER * 12
@@ -69,11 +74,13 @@ pub fn pad<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<'a, M> {
     container(content).padding([0, 6]).center_y(ITEM)
 }
 
-/// 상태 묶음 (와이파이·배터리): 늘 옅은 배경이 깔린 알약 (`.panel .pill`)
-pub fn group<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Container<'a, M> {
-    container(content).padding([0, 4]).center_y(ITEM).style(|t| container::Style {
-        background: Some(color(seon_ui::palette(t).hover).into()),
-        border: border::rounded(radius::FULL),
-        ..Default::default()
+/// 상태 묶음 (Wi-Fi·Bluetooth·배터리): 늘 옅은 배경이 깔린 알약. 누르면 제어센터, 열려 있는 동안 더 진하다
+pub fn status<'a, M: 'a>(content: impl Into<Element<'a, M>>, open: bool) -> Surface<'a, M> {
+    seon_ui::surface(content, |p, s| {
+        let bg = mix(color(p.hover), color(p.active), s.on);
+        Look::new(touch(bg, &s), color(p.on_surface)).radius(radius::FULL)
     })
+    .selected(open)
+    .padding([0, 4])
+    .height(ITEM)
 }

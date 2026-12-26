@@ -1,14 +1,21 @@
 //! 상단 패널: 왼쪽 = 로고, 앱 이름, 앱 메뉴 / 오른쪽 = 상태 표시. 각 요소는 modules/ 의 모듈.
-//! 앱 메뉴를 누르면 dropdown.rs 가 그 아래에 메뉴 창(레이어 표면)을 띄운다.
+//! 앱 메뉴를 누르면 dropdown.rs 가 그 아래에 메뉴를, 상태 알약을 누르면 control/ 이 제어센터를 띄운다.
+//! 실제 기기 상태(Wi-Fi, 배터리 …)는 system/ 이 읽는다.
+//!
+//! 바뀐 게 있을 때만 깨어난다: 설정 파일, 컴포지터, 기기 신호, 분이 바뀔 때.
 
+mod control;
 mod dropdown;
 mod menus;
 mod modules;
+mod popup;
+mod system;
 mod ui;
 
 use std::time::{Duration, Instant};
 
-use iced::futures::SinkExt;
+use control::Control;
+use iced::futures::{channel::mpsc, stream, Stream, StreamExt};
 use iced::widget::{column, container, row, rule, Row, Space};
 use dropdown::Dropdown;
 use iced::{keyboard, window, Alignment, Element, Event, Length, Subscription, Task, Theme};
@@ -18,7 +25,7 @@ use iced_layershell::to_layer_message;
 use modules::Module;
 use seon_config::Settings as Config;
 use seon_ipc::{Focus, MenuAddress};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+use system::System;
 use ui::Fx;
 
 pub const HEIGHT: u32 = 32;
@@ -27,8 +34,12 @@ pub const HEIGHT: u32 = 32;
 #[to_layer_message(multi)]
 #[derive(Debug, Clone)]
 pub enum Message {
-    /// 1초마다
-    Tick,
+    /// 분이 바뀜
+    Minute,
+    /// 설정 파일이 바뀜
+    Config(Config),
+    /// 기기 상태가 바뀜
+    System(system::Update),
     /// 애니메이션 중일 때 매 프레임 (다시 그리기용)
     Frame,
     /// 포커스된 앱이 바뀜 (컴포지터가 알려줌)
@@ -40,8 +51,13 @@ pub enum Message {
     /// 펼칠 내용을 읽어옴
     MenuOpened(usize, f32, MenuAddress, Vec<menus::Entry>),
     MenuActivate(menus::Action),
-    /// 메뉴 창이 포커스를 잃거나 Esc
-    MenuDismiss(window::Id),
+    /// 상태 알약을 누름
+    ControlToggle,
+    Control(control::Message),
+    /// 메뉴나 제어센터가 포커스를 잃거나 Esc
+    Dismiss(window::Id),
+    /// 메뉴나 제어센터가 다 사라짐
+    PopupGone(window::Id),
 }
 
 /// 모듈 + 내용이 마지막으로 바뀐 시각 (페이드 시작점)
@@ -53,11 +69,13 @@ struct Slot {
 
 struct Panel {
     left: Vec<Slot>,
-    /// 와이파이·배터리 (한 알약)
+    /// Wi-Fi·Bluetooth·배터리 (한 알약, 누르면 제어센터)
     status: Vec<Slot>,
     right: Vec<Slot>,
     config: Config,
+    system: System,
     dropdown: Option<Dropdown>,
+    control: Option<Control>,
 }
 
 impl Panel {
@@ -73,7 +91,7 @@ fn main() -> Result<(), iced_layershell::Error> {
         move || {
             let config = Config::load();
             seon_ui::motion::set_enabled(config.animations);
-            Panel { left: slots(modules::left()), status: slots(modules::status()), right: slots(modules::right()), config, dropdown: None }
+            Panel { left: slots(modules::left()), status: slots(modules::status()), right: slots(modules::right()), config, system: System::default(), dropdown: None, control: None }
         },
         || "seon-panel".into(),
         update,
@@ -102,39 +120,88 @@ fn main() -> Result<(), iced_layershell::Error> {
 }
 
 fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
-    // 메뉴 창 열기/닫기/실행은 여기서, 나머지는 모듈로
+    // 메뉴와 제어센터, 설정은 여기서, 나머지는 모듈로
+    let mut task = Task::none();
     match msg {
         // 펼쳐진 항목을 다시 누르면 닫기
-        Message::MenuClicked(i, _) if panel.dropdown.as_ref().is_some_and(|d| d.index == i) => return close_menu(panel),
+        Message::MenuClicked(i, _) if panel.dropdown.as_ref().is_some_and(|d| d.is_open() && d.index == i) => return close_menu(panel),
         Message::MenuOpened(i, x, addr, entries) => {
-            let close = close_menu(panel);
+            // 다른 메뉴로 옮겨 갈 때는 사라지는 움직임 없이 바로 바꾼다
+            let old = panel.dropdown.take().map_or(Task::none(), Dropdown::remove);
             let (dropdown, open) = Dropdown::open(i, x, addr, entries);
             panel.dropdown = Some(dropdown);
-            return Task::batch([close, open]);
+            return Task::batch([old, close_control(panel), open]);
         }
         Message::MenuActivate(action) => {
             let run = panel.dropdown.as_ref().map_or(Task::none(), |d| d.activate(action));
             return Task::batch([close_menu(panel), run]);
         }
-        Message::MenuDismiss(id) if panel.dropdown.as_ref().is_some_and(|d| d.id == id) => return close_menu(panel),
-        Message::MenuDismiss(_) => return Task::none(),
+        Message::ControlToggle => {
+            return match &mut panel.control {
+                Some(c) if c.is_open() => c.close(),
+                Some(c) => {
+                    c.reopen();
+                    Task::none()
+                }
+                None => {
+                    let (control, open) = Control::open();
+                    panel.control = Some(control);
+                    Task::batch([close_menu(panel), open])
+                }
+            };
+        }
+        Message::Control(msg) => {
+            let Some(control) = &mut panel.control else { return Task::none() };
+            task = control.update(msg, &mut panel.system, &mut panel.config);
+            // 알약의 아이콘도 바로 따라오게
+            return Task::batch([task, notify(panel, &Message::Frame)]);
+        }
+        Message::Dismiss(id) => {
+            return match (&panel.dropdown, &panel.control) {
+                (Some(d), _) if d.id() == id => close_menu(panel),
+                (_, Some(c)) if c.id() == id => close_control(panel),
+                _ => Task::none(),
+            };
+        }
+        Message::PopupGone(id) => {
+            if panel.dropdown.as_ref().is_some_and(|d| d.id() == id && d.is_gone()) {
+                return panel.dropdown.take().unwrap().remove();
+            }
+            if panel.control.as_ref().is_some_and(|c| c.id() == id && c.is_gone()) {
+                return panel.control.take().unwrap().remove();
+            }
+            return Task::none();
+        }
+        Message::Config(config) => {
+            seon_ui::motion::set_enabled(config.animations);
+            panel.config = config;
+            return Task::none();
+        }
+        Message::System(ref update) => {
+            let before = panel.system.wifi.clone();
+            panel.system.apply(update.clone());
+            if let Some(control) = &mut panel.control {
+                task = control.system_changed(before.as_ref(), &panel.system);
+            }
+        }
         _ => {}
     }
-    if let Message::Tick = msg {
-        panel.config = Config::load();
-        seon_ui::motion::set_enabled(panel.config.animations);
-    }
+    Task::batch([task, notify(panel, &msg)])
+}
+
+/// 모든 모듈에 알리고, 내용이 바뀐 모듈은 다시 페이드인
+fn notify(panel: &mut Panel, msg: &Message) -> Task<Message> {
     let now = Instant::now();
+    let system = panel.system.clone();
     let tasks = panel.slots().map(|slot| {
-        if let Message::Tick = msg {
-            slot.module.tick();
-        }
-        let task = slot.module.update(&msg);
-        // 상태가 바뀌었으면 다시 페이드인
+        slot.module.system(&system);
+        let task = slot.module.update(msg);
         let state = format!("{:?}", slot.module);
         if state != slot.last {
+            if slot.module.fades() || slot.last.is_empty() {
+                slot.changed = now;
+            }
             slot.last = state;
-            slot.changed = now;
         }
         task
     });
@@ -142,12 +209,17 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
 }
 
 fn close_menu(panel: &mut Panel) -> Task<Message> {
-    panel.dropdown.take().map_or(Task::none(), |d| d.close())
+    panel.dropdown.as_mut().map_or(Task::none(), Dropdown::close)
+}
+
+fn close_control(panel: &mut Panel) -> Task<Message> {
+    panel.control.as_mut().map_or(Task::none(), Control::close)
 }
 
 fn view(panel: &Panel, id: window::Id) -> Element<'_, Message, Theme> {
-    match &panel.dropdown {
-        Some(d) if d.id == id => d.view(),
+    match (&panel.dropdown, &panel.control) {
+        (Some(d), _) if d.id() == id => d.view(),
+        (_, Some(c)) if c.id() == id => c.view(&panel.system, &panel.config),
         _ => bar(panel),
     }
 }
@@ -156,7 +228,7 @@ fn bar(panel: &Panel) -> Element<'_, Message, Theme> {
     let bar = row![
         side(panel, &panel.left),
         Space::new().width(Length::Fill),
-        ui::group(side(panel, &panel.status)),
+        ui::status(side(panel, &panel.status), panel.control.as_ref().is_some_and(Control::is_open)).on_press(Message::ControlToggle),
         side(panel, &panel.right)
     ]
     .spacing(6)
@@ -178,7 +250,7 @@ fn bar(panel: &Panel) -> Element<'_, Message, Theme> {
 
 fn side<'a>(panel: &Panel, slots: &'a [Slot]) -> Row<'a, Message> {
     let now = Instant::now();
-    let open_menu = panel.dropdown.as_ref().map(|d| d.index);
+    let open_menu = panel.dropdown.as_ref().filter(|d| d.is_open()).map(|d| d.index);
     let fx = |s: &Slot| Fx { changed: s.changed, now, enabled: panel.config.animations, palette: panel.config.palette(), open_menu };
     let items = slots.iter().filter_map(move |s| s.module.view(&fx(s)));
     row(items).spacing(2).align_y(Alignment::Center)
@@ -188,37 +260,49 @@ fn subscription(panel: &Panel) -> Subscription<Message> {
     let now = Instant::now();
     let animating = panel.config.animations && panel.left.iter().chain(&panel.status).chain(&panel.right).any(|s| Fx::animating(s.changed, now));
     Subscription::batch([
-        iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
-        Subscription::run(focus_events),
+        Subscription::run(events),
         if animating { iced::time::every(Duration::from_millis(16)).map(|_| Message::Frame) } else { Subscription::none() },
         iced::event::listen_with(dismiss),
     ])
 }
 
-/// 메뉴 창이 포커스를 잃거나 Esc 를 누르면 닫기
+/// 메뉴나 제어센터가 포커스를 잃거나 Esc 를 누르면 닫기
 fn dismiss(event: Event, _: iced::event::Status, id: window::Id) -> Option<Message> {
     match event {
-        Event::Window(window::Event::Unfocused) => Some(Message::MenuDismiss(id)),
-        Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. }) => Some(Message::MenuDismiss(id)),
+        Event::Window(window::Event::Unfocused) => Some(Message::Dismiss(id)),
+        Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. }) => Some(Message::Dismiss(id)),
         _ => None,
     }
 }
 
-/// 컴포지터 IPC 소켓에서 포커스 이벤트 수신. 끊기면 1초 후 재접속.
-/// 접속하면 "앱 메뉴는 패널이 띄움"을 알려서, 앱이 창 안 메뉴바를 숨기게 한다
-fn focus_events() -> impl iced::futures::Stream<Item = Message> {
-    iced::stream::channel(8, async |mut tx| loop {
-        if let Ok(mut stream) = tokio::net::UnixStream::connect(seon_ipc::socket_path()).await {
-            let _ = stream.write_all(seon_ipc::SHOWS_MENU.as_bytes()).await;
-            let mut lines = tokio::io::BufReader::new(stream).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
-                // 메뉴 시험용: SEON_TEST_FOCUS 에 포커스 줄을 넣으면 그 앱이 포커스된 것처럼 (examples/fake_menu.rs)
-                let line = std::env::var("SEON_TEST_FOCUS").map(|l| l.replace("\\t", "\t")).unwrap_or(line);
-                if let Some(focus) = Focus::from_line(&line) {
-                    let _ = tx.send(Message::Focus(focus)).await;
-                }
+/// 바깥에서 오는 소식 전부: 설정 파일, 컴포지터(포커스), 기기, 시계
+fn events() -> impl Stream<Item = Message> {
+    let (tx, rx) = mpsc::unbounded();
+    let config = tx.clone();
+    seon_config::watch(move |c| config.unbounded_send(Message::Config(c)).is_ok());
+    // 접속하면 "앱 메뉴는 패널이 띄움"을 알려서, 앱이 창 안 메뉴바를 숨기게 한다
+    seon_ipc::client::run(vec![seon_ipc::Request::ShowsMenu], move |event| {
+        // 메뉴 시험용: SEON_TEST_FOCUS 에 포커스 줄을 넣으면 그 앱이 포커스된 것처럼 (examples/fake_menu.rs)
+        let test = std::env::var("SEON_TEST_FOCUS").ok().and_then(|l| Focus::from_line(&l.replace("\\t", "\t")));
+        match event {
+            seon_ipc::Event::Focus(focus) => tx.unbounded_send(Message::Focus(test.unwrap_or(focus))).is_ok(),
+            _ => true,
+        }
+    });
+    stream::select_all([rx.boxed(), system::updates().map(Message::System).boxed(), minutes().boxed()])
+}
+
+/// 분이 바뀔 때마다. 잠자기에서 깨어나도 늦지 않게 10초마다 시계를 확인한다 (바뀌지 않았으면 조용히)
+fn minutes() -> impl Stream<Item = Message> {
+    stream::unfold(modules::minute_now(), |last| async move {
+        loop {
+            let now = chrono::Local::now();
+            let left = 60_000 - (now.timestamp_millis().rem_euclid(60_000) as u64);
+            tokio::time::sleep(Duration::from_millis((left + 5).min(10_000))).await;
+            let minute = modules::minute_now();
+            if minute != last {
+                return Some((Message::Minute, minute));
             }
         }
-        tokio::time::sleep(Duration::from_secs(1)).await;
     })
 }
