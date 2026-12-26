@@ -1,4 +1,5 @@
 //! 설정 앱. 왼쪽 = 섹션 목록, 오른쪽 = 고른 섹션. 섹션 하나 = sections/ 의 파일 하나.
+//! `seon-settings display` 처럼 섹션 이름(`Section::id`)을 주면 그 화면으로 연다 (런처의 설정 찾기).
 //! 값을 바꾸면 바로 저장 → 컴포지터·패널·독이 곧바로 따라온다. 제어센터에서 바꾼 것도 이 창에 바로 반영된다.
 
 mod sections;
@@ -29,7 +30,8 @@ struct App {
 fn main() -> iced::Result {
     let settings = Settings::load();
     seon_ui::motion::set_enabled(settings.animations);
-    let mut app = iced::application(move || App { settings: settings.clone(), page: 0 }, update, view)
+    let page = std::env::args().nth(1).and_then(|id| sections::ALL.iter().position(|s| s.id == id)).unwrap_or(0);
+    let mut app = iced::application(move || App { settings: settings.clone(), page }, update, view)
         .title("설정")
         .subscription(|_| {
             Subscription::run(|| {

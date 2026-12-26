@@ -12,6 +12,8 @@ use seon_config::Settings;
 use crate::Message;
 
 pub struct Section {
+    /// 명령줄에서 부르는 이름
+    pub id: &'static str,
     pub name: &'static str,
     /// 왼쪽 목록 아이콘 (SVG, 선 색은 앱이 칠함)
     pub icon: &'static str,
@@ -19,10 +21,10 @@ pub struct Section {
 }
 
 pub const ALL: &[Section] = &[
-    Section { name: "모양", icon: icon!(r#"<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="black"/>"#), view: appearance::view },
-    Section { name: "창", icon: icon!(r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 9h17"/>"#), view: windows::view },
-    Section { name: "디스플레이", icon: icon!(r#"<rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M9 20h6M12 16.5V20"/>"#), view: display::view },
-    Section { name: "이 컴퓨터 정보", icon: icon!(r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 11.5v4.5"/><circle cx="12" cy="8" r="1.2" fill="black" stroke="none"/>"#), view: about::view },
+    Section { id: "appearance", name: "모양", icon: icon!(r#"<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="black"/>"#), view: appearance::view },
+    Section { id: "windows", name: "창", icon: icon!(r#"<rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 9h17"/>"#), view: windows::view },
+    Section { id: "display", name: "디스플레이", icon: icon!(r#"<rect x="3" y="4.5" width="18" height="12" rx="2.5"/><path d="M9 20h6M12 16.5V20"/>"#), view: display::view },
+    Section { id: "about", name: "이 컴퓨터 정보", icon: icon!(r#"<circle cx="12" cy="12" r="8.5"/><path d="M12 11.5v4.5"/><circle cx="12" cy="8" r="1.2" fill="black" stroke="none"/>"#), view: about::view },
 ];
 
 /// 24x24 선 아이콘 (둥근 끝, 두께 2 — seon-icons 와 같은 규칙)
