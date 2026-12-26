@@ -5,14 +5,14 @@
 ## 구조
 
 컴포지터는 "창 그리기 + 입력 전달 + 정책"만 담당하고,
-바 · 독 · 런처 같은 셸 UI는 **별도 프로그램**(layer-shell 클라이언트)으로 만든다.
+바 · 독(런처 포함) 같은 셸 UI는 **별도 프로그램**(layer-shell 클라이언트)으로 만든다.
 (GNOME Shell처럼 전부 컴포지터에 넣는 방식보다 단순하고 하나가 죽어도 전체가 죽지 않는다.)
 
 ```
 seonOS/
 ├── Cargo.toml              워크스페이스
 ├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
-├── config/                 시스템 설정 파일 읽기/쓰기/감시 (색 모드, 배경, 블러, 애니메이션, 배율, 창 버튼 위치)
+├── config/                 시스템 설정 파일 읽기/쓰기/감시 (색 모드, 배경, 블러, 애니메이션, 배율, 창 버튼 위치, 입력기)
 ├── wallpapers/             바탕화면 그림 (밝은·어두운 짝 + 미리보기) ← 배경 추가는 여기
 ├── theme/                  공용 디자인 값 (어두움/밝음 팔레트, 모서리, 크기, 초타원 모양) — design/tokens.css 를 코드로
 ├── ui/                     공용 UI 부품 (iced) — design/components.css 를 위젯으로, 애니메이션 포함
@@ -21,7 +21,11 @@ seonOS/
 ├── icons/                  공용 아이콘 (Wi-Fi, 배터리 0~100, 창 버튼 글리프) — 모두 같은 디자인 규칙
 │   ├── cursors/            마우스 포인터 그림 25개 (SVG, 32 격자)
 │   └── src/cursor.rs       포인터 크기, 클릭 지점, 이름표
-├── ipc/                    컴포지터 ↔ 셸 UI 통신 (포커스된 앱, 열린 창, 재질 판 모양, 레이어 숨기기)
+├── ipc/                    컴포지터 ↔ 셸 UI 통신 (포커스된 앱, 열린 창, 재질 판 모양, 레이어 숨기기, 런처 열고 닫기, 복사)
+├── hangul/                 두벌식 조합, 초성, 영문 자판으로 친 한글 (입력기와 런처 찾기가 함께 쓴다)
+├── ime/src/                한글 입력기 seon-ime (input-method 클라이언트, 화면 없음)
+│   ├── typing.rs           키 하나마다 무엇을 할지
+│   └── main.rs             Wayland 연결
 ├── settings/src/           설정 앱 (iced + seon-ui): 왼쪽 섹션 목록 + 오른쪽 카드들
 │   ├── ui.rs               설정 앱만 쓰는 부품 (사이드바, 목록 항목)
 │   ├── thumb.rs            배경화면 미리보기
@@ -46,7 +50,16 @@ seonOS/
 │   ├── apps.rs             ← 독에 고정할 앱 목록과 아이콘 (치수는 seon-theme 의 dock 값)
 │   ├── geometry.rs         커서를 따라 커지는 계산
 │   ├── art.rs              아이콘 SVG → 픽셀
-│   └── bar.rs              독 위젯
+│   ├── bar.rs              독 위젯 (런처가 열리면 같은 판이 위로 자란다)
+│   └── launcher/           런처
+│       ├── mod.rs          동작: 치기, 고르기, 열기
+│       ├── motion.rs       열리고 닫히는 정도에 따른 높이·폭·모서리
+│       ├── view.rs         그리기
+│       ├── installed.rs    설치된 앱 읽기 (.desktop), 자주 쓰는 순서
+│       ├── search.rs       찾기 (이름, 초성, 영문 자판으로 친 한글)
+│       ├── calc.rs         계산
+│       ├── icons.rs        아이콘을 독과 같은 판 모양으로
+│       └── own.rs          ← 흔한 앱에 쓰는 seonOS 그림
 └── compositor/src/
     ├── main.rs             진입점, 이벤트 루프
     ├── state.rs            전역 상태 Seon, 프로그램 실행(spawn)
@@ -64,6 +77,7 @@ seonOS/
     │   ├── blur.rs/.frag   판 뒤 블러 (가우시안)
     │   ├── wallpaper.rs    바탕화면 그림 (화면에 맞춰 줄이기, 겹쳐 바꾸기)
     │   ├── pointer.rs      마우스 포인터
+    │   ├── appear.rs       새 창이 떠오르는 움직임
     │   ├── tone.rs         색 모드·블러가 바뀌는 동안의 사이 모습
     │   ├── shadow.rs/.frag 창·독·메뉴 그림자 + 창 테두리
     │   └── rounded.rs/.frag    창 본문 둥근 모서리
@@ -72,7 +86,8 @@ seonOS/
     │   ├── compositor.rs   표면 커밋
     │   ├── xdg_shell.rs    일반 앱 창 (최대화/최소화 요청 포함)
     │   ├── decoration.rs   타이틀바를 컴포지터가 그리도록 협상 (xdg-decoration)
-    │   ├── layer_shell.rs  바/독/런처용 표면
+    │   ├── layer_shell.rs  바/독용 표면
+    │   ├── text_input.rs   입력 칸 ↔ 입력기 (한글)
     │   ├── appmenu.rs      Qt/KDE 앱 메뉴의 D-Bus 주소 받기
     │   ├── gtk_shell.rs    GTK 앱 메뉴의 D-Bus 주소 받기 (protocols/gtk-shell.xml)
     │   └── scale.rs        HiDPI 배율 알림 (분수 배율 포함)
@@ -135,6 +150,38 @@ impl Module for Volume {
 - 아이콘은 매 크기·위치마다 SVG 에서 새로 그려서 커지는 동안에도 또렷하다 (`art.rs`)
 - 실행 점: 컴포지터가 열린 창의 app_id 목록을 IPC 로 알려준다
 
+## 런처 (`dock/src/launcher/`)
+
+독의 맨 왼쪽 아이콘이나 `Super+Space` 로 열린다. 독의 판이 그대로 위로 자라며 앱이 나타나고, 치면 찾은 만큼만 남아 판이 줄어든다.
+Esc, 바깥 클릭, 다른 창으로 옮겨 감, 앱을 열면 닫힌다. 열고 닫는 것은 컴포지터가 정하고(`wm::set_launcher`) 독은 따라 움직인다.
+
+| 찾는 것 | 예 |
+|---|---|
+| 앱 (이름, 영어 이름, 키워드) | `터미널`, `term` |
+| 초성 | `ㅅㅈ` → 사진 |
+| 한/영을 잊고 친 것 | `tkwls` → 사진, `ㅅㄷ그` → term |
+| 설정 화면 | `배경`, `배율` → 설정의 그 화면이 바로 열린다 |
+| 계산 | `12*128`, `(3+4)/2`. Enter 로 복사 |
+
+- 앱은 `$XDG_DATA_DIRS` 의 `applications/*.desktop` 에서 읽는다 (Flatpak 포함). 설치하거나 지우면 바로 바뀐다 (inotify)
+- 다른 데스크탑 전용(`OnlyShowIn`)이나 숨긴(`NoDisplay`) 앱은 나오지 않는다. 그래서 GNOME 설정은 없고 seonOS 설정이 나온다
+- 찾은 것이 여럿이면 이름이 맞는 앱이 먼저, 그다음 자주 연 앱. 연 횟수는 `~/.local/state/seonos/launcher` 에만 남는다
+- 아이콘은 모두 독과 같은 판 모양이다 (`icons.rs`)
+  1. 터미널, 파일, 브라우저처럼 흔한 앱: seonOS 그림. 같은 종류가 여럿이면 하나만 쓰고 나머지는 2번
+  2. 그 밖의 앱: 앱의 아이콘을 줄여 옅은 판 위에
+  3. 아이콘이 없는 앱: 이름의 첫 글자
+- seonOS 그림을 다른 앱에도 쓰려면 `own.rs` 의 표에 `.desktop` 이름을 한 줄 추가
+
+## 한글 입력 (`ime/`, `hangul/`)
+
+컴포지터가 켜질 때 `seon-ime` 가 함께 켜진다. 따로 설치하거나 켤 것은 없고, seonOS 안의 앱과 런처에서 두벌식으로 조합된다.
+
+- 한글 ↔ 영문: `한/영`, 오른쪽 `Alt`, `Shift+Space`
+- 비밀번호 칸은 늘 영문이다. 친 글자는 어디에도 남기지 않는다
+- 입력 칸을 Wayland(`text-input-v3`)로 알리는 앱에서 된다: GTK3·GTK4, foot, iced 앱 등
+- 한자 변환은 없다. 다른 입력기를 쓰려면 설정 파일에 그 명령을 적고 seonOS 를 다시 켠다: `input_method = fcitx5 --disable ibusfrontend`
+- 바깥 데스크탑의 입력기 설정(`GTK_IM_MODULE` 등)은 안쪽 앱에 물려주지 않는다. 바깥 입력기와 이어지면 조합이 어긋난다
+
 ## 제어센터 (`panel/src/control/`, `panel/src/system/`)
 
 상단바의 Wi-Fi·Bluetooth·배터리 알약을 누르면 열린다. 바깥을 누르거나 Esc 로 닫힌다.
@@ -182,7 +229,7 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 | 화면 넘기기, 목록, 접었다 펴기, 갈아 끼우기 | `ui/src/{pages,rows,reveal,cap,swap}.rs` |
 | 반투명 재질 + 블러 | 앱은 `material` 색, 블러는 컴포지터 `blur.rs` |
 | 바탕화면 그림 | `wallpapers/images/`, 그리기는 컴포지터 `wallpaper.rs` |
-| 독, 제어센터 치수 | `theme/src/lib.rs` 의 `dock`, `control` |
+| 독, 런처, 제어센터 치수 | `theme/src/lib.rs` 의 `dock`, `launcher`, `control` |
 | 창 그림자·테두리·둥근 모서리 | 컴포지터 `shadow.frag`, `rounded.frag` |
 
 주의: iced 의 `svg` 위젯은 반투명 선을 어둡게 그린다 (알파를 두 번 곱함). 아이콘은 `seon_ui::icon` 을 쓴다.
@@ -200,8 +247,9 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 | `mode` | dark | 색 모드. `dark` / `light` (설정 앱, 패널, 독, 타이틀바, 바탕화면, GTK 앱) |
 | `wallpaper` | flute | 바탕화면. `flute` 골유리 / `leaves` 잎 / `sea` 수평선. 밝은·어두운 짝은 `mode` 를 따라간다 |
 | `blur` | true | 패널·독·메뉴 뒤 블러 (컴포지터) + 배경 투명도 (패널·독) |
-| `animations` | true | 패널 페이드, 부품 호버·선택, 메뉴·제어센터, 독 확대, 배경 바꾸기. 끄면 모두 즉시 |
+| `animations` | true | 패널 페이드, 부품 호버·선택, 메뉴·제어센터, 독 확대, 런처, 새 창, 배경 바꾸기. 끄면 모두 즉시 |
 | `scale` | 1.0 | 화면 배율 (HiDPI) |
+| `input_method` | seon-ime | 글자 입력기를 켜는 명령. 비우면 안 켠다. 다시 켤 때부터 |
 | `buttons` | left | 창 버튼 위치. `left` = macOS (닫기·최소화·최대화), `right` = Windows (최소화·최대화·닫기) |
 
 새 설정 추가: `config/src/lib.rs` 에 필드 → `settings/src/sections/` 에 컨트롤 → 쓰는 곳에서 `settings.xxx` 읽기.
@@ -267,11 +315,11 @@ s.retarget(500.0, Instant::now());                // 속도 유지하며 이어�
 
 ```bash
 # 의존성 (Debian/Ubuntu)
-sudo apt install libxkbcommon-dev libwayland-dev foot fuzzel
+sudo apt install libxkbcommon-dev libwayland-dev foot
 # 의존성 (Fedora)
-sudo dnf install libxkbcommon-devel wayland-devel mesa-libEGL-devel foot fuzzel
+sudo dnf install libxkbcommon-devel wayland-devel mesa-libEGL-devel foot
 
-# 기존 데스크탑 안에서 창으로 실행 (패널·독·설정까지 모두 빌드한 뒤)
+# 기존 데스크탑 안에서 창으로 실행 (패널·독·설정·입력기까지 모두 빌드한 뒤)
 cargo build && cargo run -p seon-compositor
 # 앱 하나를 같이 띄우려면
 cargo run -p seon-compositor -- -c foot
@@ -279,7 +327,7 @@ cargo run -p seon-compositor -- -c foot
 
 | 단축키          | 동작              |
 |-----------------|-------------------|
-| Super + Space   | 런처 (fuzzel)     |
+| Super + Space   | 런처 열기/닫기    |
 | Super + Enter   | 터미널 (foot)     |
 | Super + Q       | 포커스된 창 닫기  |
 | Super + M       | 최소화            |
@@ -288,6 +336,7 @@ cargo run -p seon-compositor -- -c foot
 | Super + Esc     | 컴포지터 종료     |
 
 > 호스트 데스크탑(GNOME 등)이 Super 키를 먼저 가로챌 수 있다. 그럴 땐 `keybinds.rs` 에서 `mods.logo` 를 `mods.alt` 로 바꿔서 테스트.
+> GNOME 은 `Super+Space` 를 입력 소스 전환에 쓴다. 런처는 독의 맨 왼쪽 아이콘으로도 열린다.
 
 ## 앞으로 할 것
 
@@ -299,23 +348,3 @@ cargo run -p seon-compositor -- -c foot
 | 다중 모니터 | `compositor/` | 지금은 출력 1개 기준 (`space.outputs().next()`) |
 | 실제 로그인 세션 | `backend/udev.rs` | DRM/KMS + libinput + libseat. Smithay `anvil` 예제의 `udev.rs` 참고 |
 | 로그인 화면 | 별도 | greetd + 직접 만든 greeter, 또는 기존 디스플레이 매니저에 `.desktop` 세션 등록 |
-
-## Cmd+Space 런처 만드는 법
-
-이미 컴포지터 쪽은 준비됨: `Super+Space` → `keybinds::LAUNCHER` 실행,
-launcher 가 layer-shell 로 뜨면 키보드 포커스를 자동으로 가져가고, 닫히면 이전 창으로 포커스가 돌아온다.
-
-직접 만들 런처(`launcher/` 크레이트)가 할 일:
-
-1. **창 띄우기** — layer-shell 표면 생성
-   - `Layer::Overlay`, anchor 없음(가운데), `KeyboardInteractivity::Exclusive`
-   - 라이브러리: [`smithay-client-toolkit`](https://crates.io/crates/smithay-client-toolkit) (저수준),
-     또는 [`iced`](https://crates.io/crates/iced) + [`iced_layershell`](https://crates.io/crates/iced_layershell) (UI 만들기 쉬움)
-2. **앱 목록** — `/usr/share/applications/*.desktop`, `~/.local/share/applications/*.desktop` 파싱
-   (`freedesktop-desktop-entry` 크레이트). `Name`, `Exec`, `Icon` 사용
-3. **검색** — 입력할 때마다 퍼지 매칭 (`nucleo` 또는 `fuzzy-matcher` 크레이트)
-4. **실행** — Enter 시 `Exec` 의 `%u %f` 등 제거 후 `Command::spawn`, 런처는 종료
-5. **확장** — 계산기, 파일 검색, 웹 검색 등은 "provider" trait 하나로 추상화해서 추가
-
-다 만들면 `keybinds.rs` 의 `LAUNCHER` 를 `"seon-launcher"` 로 바꾸면 끝.
-(매번 새로 실행하는 게 느리면, 런처를 상주시키고 단축키 시 소켓/시그널로 "보여줘" 신호만 보내는 방식으로 바꾼다.)
