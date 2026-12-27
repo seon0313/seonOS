@@ -338,7 +338,18 @@ impl Job<'_> {
             // Windows 는 컴퓨터의 시계를 그 지역 시각으로 본다. 맞추지 않으면 오갈 때마다 시계가 틀어진다
             self.write("etc/adjtime", "0.0 0 0.0\n0\nLOCAL\n")?;
         }
+        self.progress(0.3);
+        self.signing_keys();
         Ok(())
+    }
+
+    /// pacman 이 패키지를 확인하는 키. 처음 켤 때 만들면 다 될 때까지 패키지 설치가 거절된다.
+    /// 여기서 안 돼도 설치는 성공이다: 표식(.seonos-ready)이 없으면 처음 켤 때 seonos-keyring.service 가 만든다
+    fn signing_keys(&mut self) {
+        let keys = "pacman-key --init && pacman-key --populate && touch /etc/pacman.d/gnupg/.seonos-ready; done=$?; gpgconf --homedir /etc/pacman.d/gnupg --kill all; exit $done";
+        if let Err(e) = self.inside(&["sh", "-c", keys]) {
+            self.log(&format!("서명 키는 처음 켤 때 만든다: {e}"));
+        }
     }
 
     // ── 되돌리기 ─────────────────────────────────────────────

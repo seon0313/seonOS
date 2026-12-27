@@ -243,6 +243,7 @@ def online(vm):
 def first_boot(vm, windows=False):
     """ISO 없이 켜진 새 시스템"""
     say(f"부팅 {vm.shell(900):.0f}초")
+    vm.run("test -e /etc/pacman.d/gnupg/.seonos-ready")  # 켜자마자 패키지를 설치할 수 있다
     vm.run("until pgrep -u seon-greeter seon-greeter >/dev/null; do sleep 1; done", 400)
     time.sleep(12)
     say("로그인 화면:", vm.shot(vm.name + "-login"))
