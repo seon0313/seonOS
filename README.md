@@ -13,6 +13,13 @@ seonOS/
 ├── Cargo.toml              워크스페이스
 ├── anim/                   공용 애니메이션 (컴포지터·바·독·런처 모두 사용)
 ├── config/                 시스템 설정 파일 읽기/쓰기/감시 (색 모드, 배경, 블러, 애니메이션, 배율, 창 버튼 위치, 입력기)
+├── apps/                   앱 목록과 아이콘 (독, 런처, 확인 창이 함께 쓴다)
+│   └── src/
+│       ├── pinned.rs       ← 독에 고정할 앱 목록과 아이콘
+│       ├── own.rs          ← 흔한 앱에 쓰는 seonOS 그림
+│       ├── installed.rs    설치된 앱 읽기 (.desktop), 자주 쓰는 순서
+│       ├── running.rs      열려 있는 창 → 앱
+│       └── icons.rs, tile.rs  아이콘을 독과 같은 판 모양으로
 ├── wallpapers/             바탕화면 그림 (밝은·어두운 짝 + 미리보기) ← 배경 추가는 여기
 ├── theme/                  공용 디자인 값 (어두움/밝음 팔레트, 모서리, 크기, 초타원 모양) — design/tokens.css 를 코드로
 ├── ui/                     공용 UI 부품 (iced) — design/components.css 를 위젯으로, 애니메이션 포함
@@ -21,7 +28,7 @@ seonOS/
 ├── icons/                  공용 아이콘 (Wi-Fi, 배터리 0~100, 창 버튼 글리프) — 모두 같은 디자인 규칙
 │   ├── cursors/            마우스 포인터 그림 25개 (SVG, 32 격자)
 │   └── src/cursor.rs       포인터 크기, 클릭 지점, 이름표
-├── ipc/                    컴포지터 ↔ 셸 UI 통신 (포커스된 앱, 열린 창, 재질 판 모양, 레이어 숨기기, 런처 열고 닫기, 복사)
+├── ipc/                    컴포지터 ↔ 셸 UI 통신 (포커스된 앱, 열린 창, 재질 판 모양, 레이어 숨기기, 런처 열고 닫기, 복사, 로그아웃 묻기, 끝나는 화면)
 ├── hangul/                 두벌식 조합, 초성, 영문 자판으로 친 한글 (입력기와 런처 찾기가 함께 쓴다)
 ├── ime/src/                한글 입력기 seon-ime (input-method 클라이언트, 화면 없음)
 │   ├── typing.rs           키 하나마다 무엇을 할지
@@ -33,21 +40,23 @@ seonOS/
 ├── panel/src/              상단 패널 (layer-shell 클라이언트, iced)
 │   ├── main.rs             왼쪽 모듈 | 빈 공간 | 상태 알약 | 시계, IPC 수신, 페이드 관리
 │   ├── ui.rs               모듈 공용 그리기 도구 (글꼴, 색, 페이드, 알약)
-│   ├── popup.rs            상단바 아래 뜨는 것(메뉴, 제어센터)의 열고 닫기
-│   ├── dropdown.rs         앱 메뉴 펼침 (레이어 표면 "seon-menu")
-│   ├── control/            제어센터 (레이어 표면 "seon-control"): mod.rs (동작), view.rs (그리기), plate.rs (바탕 판), kept.rs (사라지는 중인 것)
-│   ├── system/             실제 기기 상태와 명령: wifi, bluetooth, battery, power, levels (밝기·소리)
+│   ├── popup.rs            떠 있는 것(메뉴, 제어센터, 확인 창)의 열고 닫기
+│   ├── plate.rs            제어센터와 확인 창의 바탕 판
+│   ├── dropdown.rs         메뉴 펼침 (레이어 표면 "seon-menu")
+│   ├── logo_menu.rs        ← 로고를 누르면 열리는 시스템 메뉴의 항목
+│   ├── ask.rs              확인 창 (레이어 표면 "seon-ask"): 재시동, 종료, 로그아웃
+│   ├── control/            제어센터 (레이어 표면 "seon-control"): mod.rs (동작), view.rs (그리기), kept.rs (사라지는 중인 것)
+│   ├── system/             실제 기기 상태와 명령: wifi, bluetooth, battery, power, levels (밝기·소리), session (잠자기·재시동·종료)
 │   ├── menus/              앱이 내보낸 메뉴 읽기·실행: dbusmenu.rs (Qt/KDE), gtk.rs (GTK)
 │   ├── examples/fake_menu.rs  메뉴 시험용 가짜 앱
 │   └── modules/            ← 패널 요소 하나 = 파일 하나
 │       ├── mod.rs          Module trait + 왼쪽/오른쪽 목록
-│       ├── logo.rs         OS 로고 (assets/logo.svg)
+│       ├── logo.rs         OS 로고 (assets/logo.svg), 누르면 시스템 메뉴
 │       ├── app_name.rs     포커스된 앱 이름 (항상 표시)
 │       ├── app_menu.rs     앱 메뉴: 파일 편집 보기 ... (앱이 내보낼 때만)
 │       ├── wifi.rs  bluetooth.rs  battery.rs  clock.rs
 ├── dock/src/               하단 독 (layer-shell 클라이언트, iced)
 │   ├── main.rs
-│   ├── apps.rs             ← 독에 고정할 앱 목록과 아이콘 (치수는 seon-theme 의 dock 값)
 │   ├── geometry.rs         커서를 따라 커지는 계산
 │   ├── art.rs              아이콘 SVG → 픽셀
 │   ├── bar.rs              독 위젯 (런처가 열리면 같은 판이 위로 자란다)
@@ -55,11 +64,8 @@ seonOS/
 │       ├── mod.rs          동작: 치기, 고르기, 열기
 │       ├── motion.rs       열리고 닫히는 정도에 따른 높이·폭·모서리
 │       ├── view.rs         그리기
-│       ├── installed.rs    설치된 앱 읽기 (.desktop), 자주 쓰는 순서
 │       ├── search.rs       찾기 (이름, 초성, 영문 자판으로 친 한글)
-│       ├── calc.rs         계산
-│       ├── icons.rs        아이콘을 독과 같은 판 모양으로
-│       └── own.rs          ← 흔한 앱에 쓰는 seonOS 그림
+│       └── calc.rs         계산
 └── compositor/src/
     ├── main.rs             진입점, 이벤트 루프
     ├── state.rs            전역 상태 Seon, 프로그램 실행(spawn)
@@ -73,11 +79,12 @@ seonOS/
     ├── cursor/             마우스 포인터: mod.rs (앱의 요청), art.rs (SVG → 픽셀), theme.rs (테마 파일로 내보내기)
     ├── render/             화면 그리기 (백엔드와 무관)
     │   ├── mod.rs          레이어·창 순서대로 그리기
-    │   ├── plate.rs/.frag  셸 UI 의 반투명 판 (모양, 채도), 메뉴·제어센터가 나타나고 사라지는 애니메이션
+    │   ├── plate.rs/.frag  셸 UI 의 반투명 판 (모양, 채도), 메뉴·제어센터·확인 창이 나타나고 사라지는 애니메이션
     │   ├── blur.rs/.frag   판 뒤 블러 (가우시안)
     │   ├── wallpaper.rs    바탕화면 그림 (화면에 맞춰 줄이기, 겹쳐 바꾸기)
     │   ├── pointer.rs      마우스 포인터
     │   ├── appear.rs       새 창이 떠오르는 움직임
+    │   ├── curtain.rs      확인 창 뒤의 어두운 막, 끝나는 화면 (잠자기·종료·로그아웃)
     │   ├── tone.rs         색 모드·블러가 바뀌는 동안의 사이 모습
     │   ├── shadow.rs/.frag 창·독·메뉴 그림자 + 창 테두리
     │   └── rounded.rs/.frag    창 본문 둥근 모서리
@@ -142,9 +149,27 @@ impl Module for Volume {
   - 하위 메뉴 안의 하위 메뉴는 아직 `›` 표시만 (TODO)
 - 시험: `cargo run -p seon-panel --example fake_menu` 가 출력한 줄을 `SEON_TEST_FOCUS` 로 주고 컴포지터 실행
 
+## 로고 메뉴와 확인 창 (`panel/src/logo_menu.rs`, `panel/src/ask.rs`)
+
+상단바의 로고를 누르면 열린다. 마우스나 위아래 화살표로 고르고 Enter 나 클릭으로 누른다. Esc, 바깥 클릭, 로고를 다시 누르면 닫힌다.
+
+| 항목 | 하는 일 |
+|---|---|
+| 이 컴퓨터에 관하여, 시스템 설정 | 설정 앱을 그 화면으로 연다 |
+| 잠자기 | 바로 잠자기 (logind `Suspend`). 깨어나면 화면이 돌아온다 |
+| 재시동, 시스템 종료 | 확인 창을 거쳐 logind `Reboot` / `PowerOff` |
+| 로그아웃 (`Super+Esc`) | 확인 창을 거쳐 seonOS 를 끝낸다 |
+
+- 확인 창은 닫힐 앱의 아이콘과 수를 보여준다. 답할 때까지 다른 창, 상단바, 단축키는 반응하지 않는다. Enter = 하기, Esc = 취소, Tab = 단추 옮기기
+- **재시동·종료·잠자기는 컴퓨터 전체에 듣는다.** 다른 데스크탑 안의 창으로 띄웠을 때도 그 컴퓨터(가상 머신이면 가상 머신)가 꺼진다
+- logind 가 받아들인 뒤에 화면이 어두워지고, 다 어두워지면 놓아준다 (delay inhibitor). 권한이 없거나 다른 앱이 막으면 화면은 그대로 두고 까닭을 알려준다
+- 저장하지 않은 앱에 먼저 물어보지는 않는다 (TODO)
+- `Super+Shift+Esc` 는 묻지 않고 바로 끝낸다. 컴포지터가 혼자 하므로 상단바가 멈췄을 때도 빠져나올 수 있다
+- 메뉴 항목 추가 = `logo_menu.rs` 의 `items` 에 한 줄
+
 ## 독 앱 추가하기
 
-`dock/src/apps.rs` 의 `APPS` 에 하나 추가: 이름, 아이콘(64×64 SVG 조각), 실행할 명령 후보, 창의 app_id(실행 점).
+`apps/src/pinned.rs` 의 `APPS` 에 하나 추가: 이름, 아이콘(64×64 SVG 조각), 실행할 명령 후보, 창의 app_id(실행 점).
 
 - 커서를 올리면 가까운 아이콘일수록 커진다. 곡선과 거리는 `theme` 의 `dock::MAGNIFY`, `REACH`
 - 아이콘은 매 크기·위치마다 SVG 에서 새로 그려서 커지는 동안에도 또렷하다 (`art.rs`)
@@ -166,11 +191,11 @@ Esc, 바깥 클릭, 다른 창으로 옮겨 감, 앱을 열면 닫힌다. 열고
 - 앱은 `$XDG_DATA_DIRS` 의 `applications/*.desktop` 에서 읽는다 (Flatpak 포함). 설치하거나 지우면 바로 바뀐다 (inotify)
 - 다른 데스크탑 전용(`OnlyShowIn`)이나 숨긴(`NoDisplay`) 앱은 나오지 않는다. 그래서 GNOME 설정은 없고 seonOS 설정이 나온다
 - 찾은 것이 여럿이면 이름이 맞는 앱이 먼저, 그다음 자주 연 앱. 연 횟수는 `~/.local/state/seonos/launcher` 에만 남는다
-- 아이콘은 모두 독과 같은 판 모양이다 (`icons.rs`)
+- 아이콘은 모두 독과 같은 판 모양이다 (`apps/src/icons.rs`)
   1. 터미널, 파일, 브라우저처럼 흔한 앱: seonOS 그림. 같은 종류가 여럿이면 하나만 쓰고 나머지는 2번
   2. 그 밖의 앱: 앱의 아이콘을 줄여 옅은 판 위에
   3. 아이콘이 없는 앱: 이름의 첫 글자
-- seonOS 그림을 다른 앱에도 쓰려면 `own.rs` 의 표에 `.desktop` 이름을 한 줄 추가
+- seonOS 그림을 다른 앱에도 쓰려면 `apps/src/own.rs` 의 표에 `.desktop` 이름을 한 줄 추가
 
 ## 한글 입력 (`ime/`, `hangul/`)
 
@@ -229,7 +254,7 @@ macOS(반투명 재질, 얇은 테두리, 신호등) + Material 3(톤 색, 알�
 | 화면 넘기기, 목록, 접었다 펴기, 갈아 끼우기 | `ui/src/{pages,rows,reveal,cap,swap}.rs` |
 | 반투명 재질 + 블러 | 앱은 `material` 색, 블러는 컴포지터 `blur.rs` |
 | 바탕화면 그림 | `wallpapers/images/`, 그리기는 컴포지터 `wallpaper.rs` |
-| 독, 런처, 제어센터 치수 | `theme/src/lib.rs` 의 `dock`, `launcher`, `control` |
+| 독, 런처, 제어센터, 확인 창 치수 | `theme/src/lib.rs` 의 `dock`, `launcher`, `control`, `dialog` |
 | 창 그림자·테두리·둥근 모서리 | 컴포지터 `shadow.frag`, `rounded.frag` |
 
 주의: iced 의 `svg` 위젯은 반투명 선을 어둡게 그린다 (알파를 두 번 곱함). 아이콘은 `seon_ui::icon` 을 쓴다.
@@ -333,7 +358,8 @@ cargo run -p seon-compositor -- -c foot
 | Super + M       | 최소화            |
 | Super + Shift+M | 최소화한 창 복원  |
 | Super + ↑       | 최대화/복원       |
-| Super + Esc     | 컴포지터 종료     |
+| Super + Esc     | 로그아웃 (물어본다) |
+| Super + Shift + Esc | 묻지 않고 바로 끝내기 |
 
 > 호스트 데스크탑(GNOME 등)이 Super 키를 먼저 가로챌 수 있다. 그럴 땐 `keybinds.rs` 에서 `mods.logo` 를 `mods.alt` 로 바꿔서 테스트.
 > GNOME 은 `Super+Space` 를 입력 소스 전환에 쓴다. 런처는 독의 맨 왼쪽 아이콘으로도 열린다.
