@@ -20,6 +20,17 @@ ISO 를 USB 에 그대로 쓴다. **그 USB 에 있던 것은 모두 지워진�
 
 시큐어 부트는 꺼야 한다. 부팅 프로그램에 마이크로소프트의 서명이 없다.
 
+## 켜지는 기기
+
+| ISO | 켜짐 | 안 켜짐 |
+|---|---|---|
+| x86_64 | 64비트 PC 와 인텔 맥. UEFI 와 옛 BIOS | 32비트 PC |
+| aarch64 | UEFI 로 켜는 ARM 기기, 애플 실리콘 맥의 가상 머신(UTM, Parallels, VMware) | 애플 실리콘 맥에 직접, 라즈베리 파이처럼 전용 부팅 파일이 필요한 보드, 스냅드래곤 노트북 |
+
+애플 실리콘 맥은 USB 로 다른 운영체제를 켜지 못한다. 보드와 스냅드래곤 노트북은 기기마다 다른 장치 정보(device tree)가 있어야 해서 이 ISO 하나로는 안 된다.
+
+aarch64 의 바탕이 Arch Linux ARM 인 까닭: 패키지에 서명이 있고 모든 64비트 ARM 에서 돈다. Arch 쪽의 aarch64 포트는 아직 비공식이고 ARMv8.2 이상만 된다.
+
 ## 짜임새
 
 ```
@@ -60,5 +71,7 @@ iso/test/vm.py iso/out/seonOS-….iso --case beside      # Windows 처럼 나뉜
 sudo iso/test/vm.py iso/out/seonOS-….iso --case fail   # 복사하다 디스크가 고장
 iso/test/vm.py iso/out/seonOS-….iso --firmware bios    # 옛 방식 (x86_64)
 ```
+
+`--display gl` 을 붙이면 화면을 바깥에서 그려 빨라진다(`qemu-system-gui libegl1 xvfb imagemagick` 필요). `-cpu max` 로 흉내 낸 x86_64 에서는 GTK4 앱의 글자가 비어 보이는데, 흉내의 문제고 옛 CPU 로 바꾸면 나온다.
 
 ISO 는 손대지 않은 그대로 쓰고, 디스크는 파일로 만든 가상 디스크다.
