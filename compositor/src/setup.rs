@@ -41,10 +41,11 @@ pub struct Setup {
 
 /// 시작하기 전에. 시험하는 것이면 설정을 임시 파일로 돌린다. 띄우는 프로그램들도 이 환경 변수들을 물려받는다
 pub fn prepare(rehearsal: bool) -> std::io::Result<()> {
-    std::env::set_var(seon_ipc::SETUP, if rehearsal { seon_ipc::REHEARSAL } else { seon_ipc::LIVE });
+    std::env::set_var(seon_ipc::SETUP, "1");
     if !rehearsal {
         return Ok(());
     }
+    std::env::set_var(seon_ipc::REHEARSAL, "1");
     let dir = seon_ipc::socket_path_for("").with_file_name(format!("seonos-setup-{}", std::process::id()));
     std::fs::create_dir_all(&dir)?;
     std::env::set_var(seon_config::PATH, dir.join("settings.conf"));
@@ -90,6 +91,10 @@ impl Seon {
 
     /// 설치 앱, 독, 상단바가 보낸 것. 듣고 나서 모두에게 전한다
     pub fn setup_says(&mut self, say: Say) {
+        // 재시동한 셈 치고 로그인한 뒤에도 시험은 이어진다
+        if let (Say::End { restart }, true) = (&say, self.login.rehearsal) {
+            return self.end_setup(*restart);
+        }
         let Some(setup) = &self.login.setup else { return };
         match say {
             Say::Desktop if !self.login.desktop => self.enter_desktop(),
