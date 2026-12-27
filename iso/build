@@ -34,7 +34,7 @@ mkdir -p "$here/out"
 # --privileged: 다른 CPU 의 프로그램 돌리기(binfmt)와 chroot 에 필요하다. 이 컴퓨터의 디스크는 건드리지 않는다
 "$engine" run --rm --privileged --network host \
   ${HTTPS_PROXY:+-e HTTPS_PROXY -e https_proxy="$HTTPS_PROXY"} \
-  -e MIRROR_X86 -e MIRROR_ARM -e SOURCE_DATE_EPOCH="$(git -C "$repo" log -1 --format=%ct 2>/dev/null || date +%s)" \
+  -e MIRROR_X86 -e MIRROR_ARM -e ZSTD_LEVEL -e SOURCE_DATE_EPOCH="$(git -C "$repo" log -1 --format=%ct 2>/dev/null || date +%s)" \
   -e REV="$(git -C "$repo" describe --always --dirty 2>/dev/null || echo unknown)" \
   -e OWNER="$(id -u):$(id -g)" \
   -v "$repo:/src:ro" -v "$cache:/work" -v "$here/out:/out" \

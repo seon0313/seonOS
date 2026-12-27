@@ -48,7 +48,7 @@ linux-firmware-other
 
 # 독에 있는 앱
 foot
-nautilus
+thunar                  # 파일. 노틸러스는 색인 서비스와 ghostscript 까지 58개를 끌고 와서 350MB 더 크다
 gvfs                    # 파일: 휴지통, USB
 firefox
 firefox-i18n-ko
