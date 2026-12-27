@@ -3883,6 +3883,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "seon-setup"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "iced_layershell",
+ "image",
+ "resvg",
+ "seon-anim",
+ "seon-apps",
+ "seon-config",
+ "seon-icons",
+ "seon-ipc",
+ "seon-login",
+ "seon-theme",
+ "seon-ui",
+ "tokio",
+]
+
+[[package]]
 name = "seon-theme"
 version = "0.1.0"
 dependencies = [

@@ -33,6 +33,8 @@ pub enum Shade {
     Tip,
     /// 그림자 없음 (로그인 화면의 비밀번호 칸)
     None,
+    /// 창 (설치 앱)
+    Window,
 }
 
 /// 재질 판 하나: 뒤 블러 + 그림자
@@ -78,7 +80,7 @@ impl Shape {
         });
         let plates = plates.split_terminator(';').map(|p| match numbers(p)?[..] {
             [x, y, w, h, radius, shade, lift, alpha] => {
-                let shade = [Shade::Float, Shade::Dock, Shade::Tip, Shade::None].into_iter().find(|s| *s as u8 as f32 == shade)?;
+                let shade = [Shade::Float, Shade::Dock, Shade::Tip, Shade::None, Shade::Window].into_iter().find(|s| *s as u8 as f32 == shade)?;
                 Some(Plate { rect: Rect::new(x, y, w, h), radius, shade, lift, alpha })
             }
             _ => None,

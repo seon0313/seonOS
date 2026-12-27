@@ -130,15 +130,15 @@ fn open_session(login: &mut pam::Login, user: &str, vt: i32, greeter: bool) -> R
     } else {
         // 로그인 셸처럼 프로필을 읽고 시작한다
         let mut c = Command::new("/bin/sh");
-        c.arg("-c").arg("[ -f /etc/profile ] && . /etc/profile; [ -f \"$HOME/.profile\" ] && . \"$HOME/.profile\"; exec \"$0\" --session").arg(&compositor);
+        c.arg("-c").arg("[ -f /etc/profile ] && . /etc/profile; [ -f \"$HOME/.profile\" ] && . \"$HOME/.profile\"; exec \"$0\" --session \"$@\"").arg(&compositor);
+        if live().as_deref() == Some(user) {
+            // 상단바와 독은 가리고 설치 앱부터. 무엇으로 설치하는지는 서비스 설정이 정해 준다 (SEONOS_INSTALLER)
+            c.arg("--setup");
+        }
         c
     };
     command.env_clear();
-    if live().as_deref() == Some(user) {
-        // 상단바와 독 대신 설치 앱부터
-        command.env("SEON_LIVE", "1");
-    }
-    for name in ["LANG", "LC_ALL", "RUST_LOG"] {
+    for name in ["LANG", "LC_ALL", "RUST_LOG", "SEONOS_INSTALLER"] {
         if let Ok(v) = std::env::var(name) {
             command.env(name, v);
         }

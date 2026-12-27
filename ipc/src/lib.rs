@@ -7,6 +7,7 @@
 //!   launcher <TAB> 0 | 1 <TAB> 쓸 수 있는 높이   (런처가 열림 / 닫힘)
 //!   log-out   (Super+Esc: 로그아웃할지 물어 달라)
 //!   login <TAB> who <TAB> 계정 <TAB> 보일 이름 … | appear | refused <TAB> 까닭 | leave   (로그인 화면, `Greeting`)
+//!   setup <TAB> …   (설치 앱, `Setup`)
 //! 셸 UI → 컴포지터 (`Request`):
 //!   shows-menu   (앱 메뉴를 대신 띄우는 클라이언트. 연결된 동안 앱은 자기 메뉴바를 숨긴다)
 //!   shape <TAB> 레이어 이름 <TAB> 마우스를 받는 곳 <TAB> 재질 판들   (shape.rs)
@@ -16,6 +17,7 @@
 //!   may-log-out <TAB> 0 | 1   (로그아웃할지 묻고 있다: 로그인 화면을 미리 준비해 두면 바로 넘어갈 수 있다)
 //!   login-check <TAB> 계정 <TAB> 비밀번호   (로그인 화면. 컴포지터는 확인하는 곳에 넘기기만 한다)
 //!   login-left   (로그인 요소가 모두 사라졌다)
+//!   setup <TAB> …   (설치 앱. 컴포지터가 듣고, 다른 셸 UI 에도 그대로 전한다)
 //!   show | hide <TAB> 레이어 이름   (창을 없애기 전에 사라지는 애니메이션)
 //!
 //! 셸 UI 쪽 연결은 client.rs 가 맡는다.
@@ -40,6 +42,71 @@ pub enum Event {
     /// 로그아웃할지 물어 달라 (Super+Esc)
     LogOut,
     Login(Greeting),
+    Setup(Setup),
+}
+
+/// 설치 앱(seon-setup), 독, 상단바, 컴포지터가 주고받는 것
+#[derive(Clone, Debug, PartialEq)]
+pub enum Setup {
+    /// 컴포지터 → 설치 앱: 배경이 그려졌다. 이제 나타나라
+    Appear,
+    /// 설치 앱: 상단바와 독을 보여 달라 (Try seonOS)
+    Desktop,
+    /// 설치 앱 → 독: 아이콘 위의 말풍선(비우면 없음)과 진행 막대(0~1, 없으면 숨김)
+    Dock { tag: String, progress: Option<f32> },
+    /// 독 → 설치 앱: 독의 아이콘을 눌렀다. 창으로 나와라
+    Show,
+    /// 컴포지터 → 설치 앱: 다른 창이나 런처가 앞으로 왔다. 독으로 들어가라
+    Hide,
+    /// 설치 앱, 상단바: 재시동 (true) / 시스템 종료. 설치 앱을 시험하는 중에는 화면만 넘어간다
+    End { restart: bool },
+}
+
+impl Setup {
+    pub fn to_line(&self) -> String {
+        match self {
+            Self::Appear => "setup\tappear\n".into(),
+            Self::Desktop => "setup\tdesktop\n".into(),
+            Self::Dock { tag, progress } => {
+                let progress = progress.map_or(String::new(), |p| p.to_string());
+                format!("setup\tdock\t{}\t{progress}\n", tag.replace(['\t', '\n'], " "))
+            }
+            Self::Show => "setup\tshow\n".into(),
+            Self::Hide => "setup\thide\n".into(),
+            Self::End { restart } => format!("setup\t{}\n", if *restart { "restart" } else { "off" }),
+        }
+    }
+
+    fn from_fields(fields: &str) -> Option<Self> {
+        match fields.split_once('\t').unwrap_or((fields, "")) {
+            ("appear", _) => Some(Self::Appear),
+            ("desktop", _) => Some(Self::Desktop),
+            ("dock", rest) => {
+                let (tag, progress) = rest.split_once('\t')?;
+                Some(Self::Dock { tag: tag.into(), progress: progress.parse().ok() })
+            }
+            ("show", _) => Some(Self::Show),
+            ("hide", _) => Some(Self::Hide),
+            ("restart", _) => Some(Self::End { restart: true }),
+            ("off", _) => Some(Self::End { restart: false }),
+            _ => None,
+        }
+    }
+}
+
+/// 설치 앱과 함께 켜졌을 때 셸 UI 가 물려받는 환경 변수. 독의 끝에 설치 앱이 놓인다
+pub const SETUP: &str = "SEONOS_SETUP";
+/// 그 값: 시험하는 중 (컴포지터를 창으로). 설치는 가짜이고, 재시동과 시스템 종료는 화면만 넘어간다
+pub const REHEARSAL: &str = "rehearsal";
+/// 그 값: 진짜 설치 디스크
+pub const LIVE: &str = "live";
+
+pub fn in_setup() -> bool {
+    std::env::var_os(SETUP).is_some()
+}
+
+pub fn rehearsing() -> bool {
+    std::env::var_os(SETUP).is_some_and(|v| v == REHEARSAL)
 }
 
 /// 로그인 화면에게
@@ -87,6 +154,7 @@ impl Event {
         }
         match line.split_once('\t') {
             Some(("windows", ids)) => Some(Self::Windows(ids.split('\t').filter(|s| !s.is_empty()).map(Into::into).collect())),
+            Some(("setup", rest)) => Setup::from_fields(rest).map(Self::Setup),
             Some(("login", rest)) => Greeting::from_fields(rest).map(Self::Login),
             Some(("launcher", rest)) => {
                 let (open, room) = rest.split_once('\t')?;
@@ -148,6 +216,7 @@ pub enum Request {
     LoginCheck(String, Secret),
     /// 로그인 요소가 모두 사라졌다
     LoginLeft,
+    Setup(Setup),
 }
 
 impl Request {
@@ -162,6 +231,7 @@ impl Request {
             Self::MayLogOut(may) => format!("may-log-out\t{}\n", *may as u8),
             Self::LoginCheck(user, password) => format!("login-check\t{user}\t{}\n", password.reveal().replace('\n', "")),
             Self::LoginLeft => "login-left\n".into(),
+            Self::Setup(s) => s.to_line(),
             Self::Launcher(open) => format!("launcher\t{}\n", *open as u8),
         }
     }
@@ -178,6 +248,7 @@ impl Request {
             "may-log-out" => Some(Self::MayLogOut(rest == "1")),
             "login-check" => rest.split_once('\t').map(|(user, password)| Self::LoginCheck(user.into(), Secret::new(password.into()))),
             "login-left" => Some(Self::LoginLeft),
+            "setup" => Setup::from_fields(rest).map(Self::Setup),
             "shape" => {
                 let (layer, shape) = rest.split_once('\t')?;
                 Some(Self::Shape(layer.into(), Shape::parse(shape)?))
@@ -286,6 +357,11 @@ fn requests() {
     assert_eq!(Event::from_line(LOG_OUT), Some(Event::LogOut));
     for g in [Greeting::Who(vec![Person { user: "seon".into(), name: "추 선".into() }]), Greeting::Appear, Greeting::Refused(Refused::TooMany), Greeting::Leave] {
         assert_eq!(Event::from_line(&g.to_line()), Some(Event::Login(g)));
+    }
+    for s in [Setup::Appear, Setup::Desktop, Setup::Dock { tag: "46%".into(), progress: Some(0.46) }, Setup::Dock { tag: "".into(), progress: None }, Setup::Show, Setup::Hide, Setup::End { restart: true }, Setup::End { restart: false }] {
+        let line = s.to_line();
+        assert_eq!(Event::from_line(&line), Some(Event::Setup(s.clone())));
+        assert_eq!(Request::from_line(line.trim_end_matches('\n')), Some(Request::Setup(s)));
     }
     let ids = vec!["foot".to_string(), "firefox".into()];
     assert_eq!(Event::from_line(&windows_line(&ids)), Some(Event::Windows(ids)));

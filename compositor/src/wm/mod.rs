@@ -50,6 +50,7 @@ impl Seon {
 
     /// 창을 맨 앞으로 올리고 키보드 포커스 부여
     pub fn focus_window(&mut self, window: &Window, serial: Serial) {
+        self.tuck_setup();
         self.space.raise_element(window, true);
         let surface = window.toplevel().unwrap().wl_surface().clone();
         self.set_keyboard_focus(Some(surface), serial);
@@ -119,6 +120,9 @@ impl Seon {
     pub fn set_launcher(&mut self, open: bool) {
         let Some(dock) = self.dock().filter(|_| self.launcher != open) else { return };
         self.launcher = open;
+        if open {
+            self.tuck_setup();
+        }
         self.broadcast_launcher();
         let surface = dock.wl_surface().clone();
         if open {
@@ -187,7 +191,7 @@ impl Seon {
 
     /// 맨 위 창에 포커스 (창이나 런처가 닫혔을 때). 창이 없으면 포커스 해제
     pub fn focus_top_window(&mut self) {
-        if self.focus_greeter() {
+        if self.focus_greeter() || self.focus_setup() {
             return;
         }
         match self.space.elements().last().cloned() {

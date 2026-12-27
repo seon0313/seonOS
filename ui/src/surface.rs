@@ -275,8 +275,11 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, R> for Surface<'a, M> {
         );
     }
 
-    fn mouse_interaction(&self, _: &Tree, layout: Layout<'_>, cursor: mouse::Cursor, _: &Rectangle, _: &R) -> mouse::Interaction {
-        if self.on_press.is_some() && cursor.is_over(layout.bounds()) { mouse::Interaction::Pointer } else { mouse::Interaction::default() }
+    fn mouse_interaction(&self, tree: &Tree, layout: Layout<'_>, cursor: mouse::Cursor, viewport: &Rectangle, r: &R) -> mouse::Interaction {
+        if self.on_press.is_none() {
+            return self.content.as_widget().mouse_interaction(&tree.children[0], layout.children().next().unwrap(), cursor, viewport, r);
+        }
+        if cursor.is_over(layout.bounds()) { mouse::Interaction::Pointer } else { mouse::Interaction::default() }
     }
 
     fn overlay<'b>(

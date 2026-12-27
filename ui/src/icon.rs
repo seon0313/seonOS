@@ -66,7 +66,7 @@ pub fn gauge<'a, M: 'a>(value: f32, source: impl Fn(f32) -> String + 'a, w: f32,
 }
 
 /// 흰 잉크의 SVG 를 이 색으로
-pub(crate) fn paint(source: &str, r: &mut iced::Renderer, ink: Color, at: Rectangle, viewport: &Rectangle) {
+pub fn paint(source: &str, r: &mut iced::Renderer, ink: Color, at: Rectangle, viewport: &Rectangle) {
     let byte = |v: f32| (v * 255.0).round() as u8;
     let source = source.replace("255,255,255", &format!("{},{},{}", byte(ink.r), byte(ink.g), byte(ink.b)));
     r.draw_image(Picture::new(cached(&source, at.width, at.height)).opacity(ink.a), at, *viewport);

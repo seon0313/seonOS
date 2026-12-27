@@ -46,7 +46,13 @@ impl Default for Settings {
     }
 }
 
+/// 설정 파일을 다른 곳에 두기 (설치 앱을 시험하는 동안 내 설정은 그대로 두려고)
+pub const PATH: &str = "SEONOS_SETTINGS";
+
 pub fn path() -> PathBuf {
+    if let Some(path) = std::env::var_os(PATH) {
+        return path.into();
+    }
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"));

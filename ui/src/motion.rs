@@ -124,6 +124,11 @@ pub fn mode_busy(now: Instant) -> bool {
     MODE.get().is_some_and(|t| t.busy(now))
 }
 
+/// 지금 얼마나 밝은 모드인가 (0 = 어두움, 1 = 밝음). 팔레트에 없는 색을 두 모드 사이로 섞을 때
+pub fn lightness() -> f32 {
+    MODE.get().map_or(0.0, |t| t.get(Instant::now()))
+}
+
 /// 지금 칠할 색들. `dark` = 모드를 아직 모를 때 쓸 것
 pub(crate) fn palette(dark: bool) -> Palette {
     let light = MODE.get().map_or(if dark { 0.0 } else { 1.0 }, |t| t.get(Instant::now()));

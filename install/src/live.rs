@@ -19,7 +19,8 @@ pub fn find() -> Result<Live, String> {
         return no("부팅 명령");
     }
     let mounts = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
-    let kind = |at: &str| mounts.lines().filter_map(|l| l.split(' ').nth(1).zip(l.split(' ').nth(2))).filter(|m| m.0 == at).map(|m| m.1).last();
+    // 같은 자리에 겹쳐 있으면 마지막 것이 보인다
+    let kind = |at: &str| mounts.lines().rev().filter_map(|l| l.split(' ').nth(1).zip(l.split(' ').nth(2))).find(|m| m.0 == at).map(|m| m.1);
     if kind("/") != Some("overlay") {
         return no("루트");
     }

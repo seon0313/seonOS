@@ -19,9 +19,10 @@ use seon_theme::dock::{GAP, HEIGHT, MARGIN, PADDING, RADIUS};
 use seon_ui::motion::{self, Tween};
 use seon_ui::{alpha, color};
 
-use seon_apps::{pinned::LAUNCHER, APPS};
+use seon_apps::pinned::LAUNCHER;
 use crate::art::Art;
-use crate::geometry::{nearest, Frame, N};
+use crate::badge::Badge;
+use crate::geometry::{apps, nearest, Frame, N};
 use crate::launcher::{Act, Catalog, Launcher};
 
 /// 표면 크기: 커진 아이콘과 이름표, 다 열린 런처까지 들어가게.
@@ -40,10 +41,13 @@ const TIP_PADDING: f32 = 10.0;
 const TIP_RADIUS: f32 = 8.0;
 const TIP_GAP: f32 = 10.0;
 
+/// 설치 앱의 자리 (시험할 때만 있다)
+pub const SETUP: usize = N - 1;
+
 pub type Renderer = iced::Renderer;
 type Paragraph = <Renderer as text::Renderer>::Paragraph;
 
-pub struct Bar<M> {
+pub struct Bar<'a, M> {
     pub scale: f32,
     /// 뒤 블러가 켜져 있나 (꺼져 있으면 거의 불투명하게)
     pub blur: bool,
@@ -53,6 +57,9 @@ pub struct Bar<M> {
     pub open: bool,
     pub room: f32,
     pub catalog: Arc<Catalog>,
+    /// 설치 앱이 아이콘에 띄워 달라는 말풍선과 진행
+    pub tag: &'a str,
+    pub progress: Option<f32>,
     /// 독의 앱을 누름 / 런처를 열거나 닫아 달라 / 런처의 몇 번째 것을 열어 달라
     pub on_launch: fn(usize) -> M,
     pub on_open: fn(bool) -> M,
@@ -74,6 +81,7 @@ struct State {
     art: Art,
     names: Vec<Paragraph>,
     launcher: Launcher,
+    badge: Badge,
     /// 지금 판과 모서리
     plate: (Rectangle, f32),
     modifiers: keyboard::Modifiers,
@@ -140,10 +148,14 @@ fn rect(r: Rectangle) -> Rect {
     Rect::new(r.x, r.y, r.width, r.height)
 }
 
-impl<M> Bar<M> {
+impl<M> Bar<'_, M> {
     /// 이름표를 보일 앱과 자리
     fn tip(&self, state: &State, place: &Place) -> Option<(usize, Rectangle)> {
         let i = nearest(state.pointer?);
+        // 말풍선이 이름을 대신한다
+        if i == SETUP && state.badge.shown() {
+            return None;
+        }
         Some((i, place.tip(&state.frame, i, state.names[i].min_bounds().width)))
     }
 
@@ -152,17 +164,18 @@ impl<M> Bar<M> {
         let (plate, radius) = state.plate;
         // 마우스를 받는 곳: 판(화면 끝까지) + 판 위로 솟은 아이콘 (사이 틈까지)
         let bar = Rect { h: plate.height + MARGIN, ..rect(plate) };
-        let icons = (0..N).map(|i| {
+        let icons = (0..apps().len()).map(|i| {
             let r = place.icon(&state.frame, i);
             Rect::new(r.x - GAP / 2.0, r.y, r.width + GAP, r.height)
         });
         let mut plates = vec![Plate { rect: rect(plate), radius, shade: Shade::Dock, lift: state.launcher.grown(Instant::now()), alpha: 1.0 }];
         plates.extend(self.tip(state, place).map(|(_, r)| Plate { rect: rect(r), radius: TIP_RADIUS, shade: Shade::Tip, lift: 0.0, alpha: 1.0 }));
+        plates.extend(state.badge.plate());
         Shape { input: std::iter::once(bar).chain(icons).collect(), plates }
     }
 }
 
-impl<M> Widget<M, Theme, Renderer> for Bar<M> {
+impl<M> Widget<M, Theme, Renderer> for Bar<'_, M> {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
     }
@@ -190,8 +203,9 @@ impl<M> Widget<M, Theme, Renderer> for Bar<M> {
             glass: Tween::new(self.blur, motion::TOGGLE),
             icons: vec![],
             art: Art::new(),
-            names: APPS.iter().map(|a| name(a.name)).collect(),
+            names: apps().iter().map(|a| name(a.name)).collect(),
             launcher: Launcher::new(),
+            badge: Badge::default(),
             plate: Default::default(),
             modifiers: Default::default(),
         })
@@ -230,7 +244,7 @@ impl<M> Widget<M, Theme, Renderer> for Bar<M> {
         }
         let icon_at = |state: &State| {
             let p = cursor.position()?;
-            (0..N).find(|&i| place.icon(&state.frame, i).contains(p))
+            (0..apps().len()).find(|&i| place.icon(&state.frame, i).contains(p))
         };
         let act = match event {
             Event::Mouse(mouse::Event::CursorMoved { position }) => {
@@ -319,7 +333,7 @@ impl<M> Widget<M, Theme, Renderer> for Bar<M> {
                     }
                 }
                 state.frame = state.now(now);
-                state.icons = (0..N)
+                state.icons = (0..apps().len())
                     .map(|i| {
                         let r = place.icon(&state.frame, i);
                         state.art.icon(i, state.pressed == Some(i), r.x, r.y, r.width, self.scale)
@@ -328,10 +342,13 @@ impl<M> Widget<M, Theme, Renderer> for Bar<M> {
                 state.art.trim();
                 state.plate = state.launcher.plate(&place, place.plate(&state.frame), RADIUS, now);
                 state.launcher.prepare(&place, now);
+                if apps().len() > SETUP {
+                    state.badge.prepare(self.tag, self.progress, place.icon(&state.frame, SETUP), &place, now);
+                }
                 seon_ipc::client::set_shape("seon-dock", self.shape(state, &place));
                 state.glass.set(self.blur, now);
                 let growing = state.started.is_some_and(|s| now.duration_since(s) < preset::MICRO.duration + Duration::from_millis(1)) && motion::enabled();
-                if growing || state.launcher.busy(now) || state.glass.busy(now) || motion::mode_busy(now) {
+                if growing || state.launcher.busy(now) || state.glass.busy(now) || state.badge.busy(now) || motion::mode_busy(now) {
                     shell.request_redraw();
                 } else if let Some(at) = state.launcher.next_blink(now) {
                     shell.request_redraw_at(at);
@@ -390,7 +407,8 @@ impl<M> Widget<M, Theme, Renderer> for Bar<M> {
         for (image, bounds) in &state.icons {
             r.draw_image(image.clone(), *bounds, *viewport);
         }
-        for i in (0..N).filter(|&i| self.running[i]) {
+        state.badge.draw_progress(r);
+        for i in (0..apps().len()).filter(|&i| self.running[i]) {
             let icon = place.icon(&state.frame, i);
             let dot = Rectangle { x: icon.center_x() - DOT / 2.0, y: place.bottom - DOT_BOTTOM - DOT, width: DOT, height: DOT };
             r.fill_quad(quad(dot, Border { radius: (DOT / 2.0).into(), ..Default::default() }), Background::Color(alpha(color(p.on_surface), DOT_ALPHA)));
@@ -401,11 +419,12 @@ impl<M> Widget<M, Theme, Renderer> for Bar<M> {
             let at = Point::new(tip.center_x() - text.width / 2.0, tip.center_y() - text.height / 2.0);
             r.fill_paragraph(&state.names[i], at, color(p.on_surface), *viewport);
         }
+        state.badge.draw_tag(r, &p, strong, *viewport);
     }
 }
 
-impl<'a, M: 'a> From<Bar<M>> for Element<'a, M> {
-    fn from(bar: Bar<M>) -> Self {
+impl<'a, M: 'a> From<Bar<'a, M>> for Element<'a, M> {
+    fn from(bar: Bar<'a, M>) -> Self {
         Element::new(bar)
     }
 }

@@ -11,7 +11,7 @@ pub fn view(s: &Settings) -> Element<'static, Message> {
     let modes = MODES.iter().map(|&(mode, label)| (label.to_string(), s.mode == mode, Message::Changed(Settings { mode, ..s.clone() })));
     let (blur, anim) = (s.clone(), s.clone());
     ui::groups([
-        ui::group("테마", card([row("색 모드", None, segmented(modes))])),
+        ui::group("색상", card([row("색 모드", None, segmented(modes))])),
         ui::group("배경화면", wallpapers(s)),
         ui::group(
             "효과",

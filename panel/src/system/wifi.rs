@@ -260,7 +260,7 @@ impl Service {
         let all = objects(bus, NM, "/org/freedesktop").await?;
         let Some((device, _)) = device(&all) else { return Ok(()) };
         let Some(ap) = access_points(&all, device).into_iter().find(|ap| ap.name == name) else {
-            return Err(zbus::Error::Failure("그 사이 네트워크가 사라졌어요".into()));
+            return Err(zbus::Error::Failure("네트워크를 찾을 수 없습니다.".into()));
         };
         let saved = self.saved.iter().find(|(_, n)| n.as_deref() == Some(name)).map(|(p, _)| p.clone());
         let (created, active) = match saved {

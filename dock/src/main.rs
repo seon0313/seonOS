@@ -3,18 +3,21 @@
 //!   geometry.rs - 치수, 커서를 따라 커지는 계산
 //!   art.rs      - 아이콘 SVG → 픽셀
 //!   bar.rs      - 위젯 (그리기, 마우스, 움직임)
+//!   badge.rs    - 설치 앱 아이콘 위의 말풍선과 진행 막대
 //!   launcher/   - 런처: 독이 위로 자라며 열린다
 //!
 //! 표면은 커진 아이콘과 이름표가 들어가게 넉넉하고, 실제 판 모양은 매 프레임 컴포지터에 알린다 (seon-ipc `Shape`).
 
 mod art;
+mod badge;
 mod bar;
 mod geometry;
 mod launcher;
 
-use bar::Bar;
+use bar::{Bar, SETUP};
+use geometry::apps;
 use launcher::Catalog;
-use seon_apps::{installed, APPS};
+use seon_apps::installed;
 use std::sync::Arc;
 use iced::futures::channel::mpsc;
 use iced::{Color, Element, Subscription, Task, Theme};
@@ -38,6 +41,8 @@ enum Message {
     /// 런처에서 고른 것을 연다
     Run(usize),
     Catalog(Arc<Catalog>),
+    /// 설치 앱: 말풍선, 진행
+    Setup(String, Option<f32>),
 }
 
 struct Dock {
@@ -46,6 +51,8 @@ struct Dock {
     open: bool,
     room: f32,
     catalog: Arc<Catalog>,
+    tag: String,
+    progress: Option<f32>,
 }
 
 fn main() -> Result<(), iced_layershell::Error> {
@@ -53,7 +60,7 @@ fn main() -> Result<(), iced_layershell::Error> {
         || {
             let config = Config::load();
             seon_ui::motion::set_enabled(config.animations);
-            Dock { config, windows: vec![], open: false, room: 0.0, catalog: Default::default() }
+            Dock { config, windows: vec![], open: false, room: 0.0, catalog: Default::default(), tag: String::new(), progress: None }
         },
         || "seon-dock".into(),
         update,
@@ -82,7 +89,9 @@ fn main() -> Result<(), iced_layershell::Error> {
 
 fn update(dock: &mut Dock, msg: Message) -> Task<Message> {
     match msg {
-        Message::Launch(i) => APPS[i].launch(),
+        Message::Launch(SETUP) => seon_ipc::client::send(seon_ipc::Request::Setup(seon_ipc::Setup::Show)),
+        Message::Launch(i) => apps()[i].launch(),
+        Message::Setup(tag, progress) => (dock.tag, dock.progress) = (tag, progress),
         Message::Config(c) => {
             seon_ui::motion::set_enabled(c.animations);
             let scale = c.scale as f32;
@@ -114,10 +123,12 @@ fn view(dock: &Dock) -> Element<'_, Message, Theme> {
     Bar {
         scale: dock.config.scale as f32,
         blur: dock.config.blur,
-        running: std::array::from_fn(|i| APPS[i].is_running(&dock.windows)),
+        running: std::array::from_fn(|i| i == SETUP || apps()[i].is_running(&dock.windows)),
         open: dock.open,
         room: dock.room,
         catalog: dock.catalog.clone(),
+        tag: &dock.tag,
+        progress: dock.progress,
         on_launch: Message::Launch,
         on_open: Message::Open,
         on_run: Message::Run,
@@ -140,6 +151,7 @@ fn events() -> impl iced::futures::Stream<Item = Message> {
     seon_config::watch(move |c| config.unbounded_send(Message::Config(c)).is_ok());
     seon_ipc::client::run(vec![], move |event| match event {
         seon_ipc::Event::Windows(w) => tx.unbounded_send(Message::Windows(w)).is_ok(),
+        seon_ipc::Event::Setup(seon_ipc::Setup::Dock { tag, progress }) => tx.unbounded_send(Message::Setup(tag, progress)).is_ok(),
         seon_ipc::Event::Launcher { open, room } => tx.unbounded_send(Message::Launcher(open, room)).is_ok(),
         _ => true,
     });

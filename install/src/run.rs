@@ -306,6 +306,10 @@ impl Job<'_> {
     fn settings(&mut self, disk: &Disk) -> Done {
         let plan = self.plan;
         let (user, home) = (plan.user.as_str(), format!("home/{}", plan.user));
+        let zone = format!("/usr/share/zoneinfo/{}", plan.timezone);
+        if self.at(&zone[1..]).is_file() {
+            self.sh("ln", &["-sf", &zone, &format!("{TARGET}/etc/localtime")])?;
+        }
         self.write("etc/hostname", &format!("{}\n", plan.host))?;
         // 켤 때 새로 만들어진다. 컴퓨터마다 달라야 한다
         self.write("etc/machine-id", "uninitialized\n")?;

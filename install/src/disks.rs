@@ -10,6 +10,8 @@ pub const MIB: u64 = 1 << 20;
 pub const ESP: u64 = 512 * MIB;
 
 pub const ESP_TYPE: &str = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b";
+/// Windows 복구, 예약(MSR), 리눅스의 BIOS 부팅 자리
+const SYSTEM_TYPES: [&str; 3] = ["de94bba4-06d1-4d40-a16a-bfd50179d6ac", MSR_TYPE, "21686148-6449-6e6f-744e-656564454649"];
 const MSR_TYPE: &str = "e3c9e316-0b5c-4db8-817d-f92df00215ae";
 
 #[derive(Deserialize)]
@@ -52,7 +54,7 @@ pub fn list() -> Result<Vec<Disk>, String> {
     // 방금 꽂은 디스크까지
     let _ = sh::read("udevadm", &["settle", "--timeout=5"]);
     let text = sh::read("lsblk", &["-Jbo", COLUMNS])?;
-    Ok(parse(&text, live::media().as_deref(), std::path::Path::new("/sys/firmware/efi").exists())?)
+    parse(&text, live::media().as_deref(), std::path::Path::new("/sys/firmware/efi").exists())
 }
 
 fn parse(text: &str, media: Option<&str>, uefi: bool) -> Result<Vec<Disk>, String> {
@@ -79,6 +81,7 @@ fn disk(b: &Block, media: Option<&str>, uefi: bool) -> Disk {
             label: [&c.label, &c.partlabel].map(text).into_iter().find(|t| !t.is_empty()).unwrap_or_default().to_owned(),
             kind: text(&c.fstype).to_owned(),
             efi: text(&c.parttype) == ESP_TYPE,
+            system: SYSTEM_TYPES.contains(&text(&c.parttype)),
         })
         .collect();
     parts.sort_by_key(|p| p.start);
@@ -105,6 +108,13 @@ fn disk(b: &Block, media: Option<&str>, uefi: bool) -> Disk {
         id: [&b.wwn, &b.serial, &b.ptuuid].map(text).join("/") + &format!("/{}/{}", b.size, parts.iter().map(|p| format!("{}+{}", p.start, p.size)).collect::<Vec<_>>().join(",")),
         // lsblk 는 이름의 빈칸을 _ 로 줄 때가 있다. SATA 는 vendor 가 늘 ATA 다
         name: name.trim().trim_start_matches("ATA ").replace('_', " ").trim().to_owned(),
+        bus: match text(&b.tran) {
+            "nvme" => "NVMe".into(),
+            "sata" | "ata" => "SATA".into(),
+            "usb" => "USB".into(),
+            _ if b.path.starts_with("/dev/mmcblk") => "SD".into(),
+            t => t.to_uppercase(),
+        },
         size: b.size,
         removable,
         table,
@@ -135,20 +145,25 @@ fn systems(b: &Block) -> Vec<String> {
     found
 }
 
-/// 가장 큰 빈 공간의 (시작, 크기). 시작과 끝을 1MiB 에 맞춘다
-pub fn gap(size: u64, sector: u64, parts: &[Part]) -> (u64, u64) {
+/// 빈 공간마다 (시작, 크기). 시작과 끝을 1MiB 에 맞춘다
+pub fn gaps(size: u64, sector: u64, parts: &[Part]) -> Vec<(u64, u64)> {
     // 앞에는 표, 뒤에는 표의 사본(33 섹터)이 있다
     let end = size.saturating_sub(33 * sector.max(512)) / MIB * MIB;
     let mut at = MIB;
-    let mut best = (0, 0);
+    let mut found = vec![];
     for (start, stop) in parts.iter().map(|p| (p.start, p.start + p.size)).chain([(end, end)]) {
         let start = start / MIB * MIB;
-        if start > at && start - at > best.1 {
-            best = (at, start - at);
+        if start > at {
+            found.push((at, start - at));
         }
         at = at.max(stop.div_ceil(MIB) * MIB);
     }
-    best
+    found
+}
+
+/// 가장 큰 빈 공간
+pub fn gap(size: u64, sector: u64, parts: &[Part]) -> (u64, u64) {
+    gaps(size, sector, parts).into_iter().max_by_key(|g| g.1).unwrap_or((0, 0))
 }
 
 #[cfg(test)]
@@ -158,7 +173,7 @@ mod tests {
     const G: u64 = 1_000_000_000;
 
     fn part(start: u64, size: u64) -> Part {
-        Part { path: String::new(), start, size, label: String::new(), kind: String::new(), efi: false }
+        Part { path: String::new(), start, size, label: String::new(), kind: String::new(), efi: false, system: false }
     }
 
     #[test]

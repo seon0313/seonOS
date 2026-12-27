@@ -17,13 +17,13 @@ install=seonos-live.install
 build() {
   cd "${SEONOS_SRC:-$startdir/../../..}"
   export CARGO_PROFILE_RELEASE_STRIP=true
-  cargo build --release --locked -p seon-install
+  cargo build --release --locked -p seon-install -p seon-setup
 }
 
 package() {
   cd "${SEONOS_SRC:-$startdir/../../..}"
   local out=${CARGO_TARGET_DIR:-target}/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release here=iso/pkgbuild/seonos-live
-  install -Dm755 "$out/seon-install" "$pkgdir/usr/bin/seon-install"
+  install -Dm755 -t "$pkgdir/usr/bin" "$out/seon-install" "$out/seon-setup"
   install -Dm644 $here/seon-login.conf "$pkgdir/usr/lib/systemd/system/seon-login.service.d/live.conf"
   install -Dm644 $here/pam "$pkgdir/usr/lib/pam.d/seon-login-live"
   install -Dm644 $here/mkinitcpio.conf "$pkgdir/usr/share/seonos-live/mkinitcpio.conf"

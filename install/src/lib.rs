@@ -1,9 +1,10 @@
 //! seonOS 를 디스크에 설치한다. 화면(설치 앱)과 실제 일 사이의 약속은 여기 있는 타입이 전부다.
 //!
-//! 화면은 권한이 없다. 루트로 도는 `seon-install` 을 자식으로 띄워 부탁한다:
+//! 화면(setup/)은 권한이 없다. 루트로 도는 `seon-install` 을 자식으로 띄워 부탁한다:
 //!
 //! ```text
-//! seon-install disks    표준 출력에 디스크 목록 (Vec<Disk>, JSON 한 줄)
+//! seon-install serve    설치 앱과 줄로 주고받는다 (serve.rs). 설치 앱이 쓰는 것
+//! seon-install disks    표준 출력에 디스크 목록 (Vec<Disk>, JSON 한 줄). 시험과 스크립트에서
 //! seon-install run      표준 입력에 계획 (Plan, JSON 한 줄) → 표준 출력에 소식 (News, 한 줄에 하나)
 //! ```
 //!
@@ -11,7 +12,9 @@
 
 pub mod disks;
 pub mod live;
+mod networks;
 pub mod run;
+pub mod serve;
 mod sh;
 
 use serde::{Deserialize, Serialize};
@@ -25,7 +28,10 @@ pub struct Disk {
     pub path: String,
     /// 고른 뒤에 디스크가 바뀌지 않았는지 볼 값. 계획에 그대로 돌려준다
     pub id: String,
+    /// 모델 이름
     pub name: String,
+    /// NVMe, SATA, USB …
+    pub bus: String,
     pub size: u64,
     pub removable: bool,
     /// 파티션 표: gpt, dos, 없으면 빈 글
@@ -49,6 +55,8 @@ pub struct Part {
     pub kind: String,
     /// 부팅 프로그램들이 있는 EFI 파티션
     pub efi: bool,
+    /// 사람의 파일이 없는 자리 (복구, 예약)
+    pub system: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +91,7 @@ pub struct Plan {
     pub password: String,
     /// 컴퓨터 이름
     pub host: String,
+    pub timezone: String,
     /// settings.conf 의 내용
     pub settings: String,
 }
@@ -96,9 +105,14 @@ impl std::fmt::Debug for Plan {
 impl Drop for Plan {
     fn drop(&mut self) {
         // Safety: 0 은 올바른 UTF-8
-        for b in unsafe { self.password.as_bytes_mut() } {
-            unsafe { std::ptr::write_volatile(b, 0) };
-        }
+        wipe(unsafe { self.password.as_bytes_mut() });
+    }
+}
+
+/// 컴파일러가 "안 쓰는 값"이라며 빼 버리지 않게 하나씩 지운다
+pub fn wipe(bytes: &mut [u8]) {
+    for b in bytes {
+        unsafe { std::ptr::write_volatile(b, 0) };
     }
 }
 
@@ -153,6 +167,10 @@ impl Plan {
         if self.password.is_empty() || self.password.chars().any(char::is_control) {
             return Err("비밀번호가 비었거나 쓸 수 없는 글자가 있다".into());
         }
+        // 시간대 폴더 밖의 파일을 가리킬 수 없게
+        if self.timezone.is_empty() || !self.timezone.chars().all(|c| c.is_ascii_alphanumeric() || "_-+/".contains(c)) {
+            return Err(format!("모르는 시간대: {:?}", self.timezone));
+        }
         if self.settings.len() > 64 * 1024 {
             return Err("설정이 너무 길다".into());
         }
@@ -165,7 +183,7 @@ mod tests {
     use super::*;
 
     fn plan() -> Plan {
-        Plan { disk: "/dev/vda".into(), id: "x".into(), how: How::Erase, name: "홍길동".into(), user: "seon".into(), password: "비밀 p:w".into(), host: "seon-pc".into(), settings: String::new() }
+        Plan { disk: "/dev/vda".into(), id: "x".into(), how: How::Erase, name: "홍길동".into(), user: "seon".into(), password: "비밀 p:w".into(), host: "seon-pc".into(), timezone: "Asia/Seoul".into(), settings: String::new() }
     }
 
     #[test]
@@ -182,6 +200,7 @@ mod tests {
         assert!(bad(&|p| p.host = "a.b".into()));
         assert!(bad(&|p| p.name = "a:b".into()));
         assert!(bad(&|p| p.password = "a\nroot:x".into()));
+        assert!(bad(&|p| p.timezone = "../../etc/shadow".into()));
         assert!(!format!("{:?}", plan()).contains("p:w"));
     }
 

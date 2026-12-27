@@ -108,6 +108,8 @@ pub mod dock {
     pub const PADDING: f32 = 8.0;
     pub const GAP: f32 = 8.0;
     pub const HEIGHT: f32 = ICON + 2.0 * PADDING;
+    /// 구분선이 차지하는 폭 (선은 1px)
+    pub const SEPARATOR: f32 = 2.0;
     pub const RADIUS: f32 = 20.0;
     /// 화면 아래와의 간격
     pub const MARGIN: f32 = 6.0;

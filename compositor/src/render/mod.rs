@@ -51,7 +51,7 @@ use smithay::{
 use blur::Blur;
 use pointer::Pointer;
 use rounded::Rounded;
-use seon_theme::Palette;
+use seon_theme::{Palette, Shadow};
 use tone::Tone;
 use wallpaper::Wallpaper;
 
@@ -125,7 +125,7 @@ pub fn render(
     let asking = state.ask().is_some_and(|l| plate::has_content(&l));
     let cover = fx.stage.update(asking, state.curtain, settings.animations, now);
     moving |= cover.moving;
-    let scene = fx.scene.update(state.login.desktop, settings.animations, scale.x, now);
+    let scene = fx.scene.update(state.login.desktop, state.login.pause(), settings.animations, scale.x, now);
     moving |= scene.moving;
     let desk = Desk { now, alpha: cover.desk * scene.window.alpha, offset: scene.window.offset };
 
@@ -140,7 +140,7 @@ pub fn render(
             let place = match layer.namespace() {
                 "seon-panel" => scene.bar,
                 "seon-dock" => scene.dock,
-                crate::login::LAYER => VISIBLE,
+                crate::login::LAYER | crate::setup::LAYER => VISIBLE,
                 _ => plate::Look { offset: 0.0, ..scene.window },
             };
             look.alpha *= cover.desk * place.alpha;
@@ -265,14 +265,16 @@ const VISIBLE: plate::Look = plate::Look { alpha: 1.0, offset: 0.0, moving: fals
 
 /// 판 그림자
 fn plate_shadow(programs: &Programs, p: &Palette, plate: &plate::Plate) -> Option<PixelShaderElement> {
-    let shadow = match plate.shade? {
-        Shade::Float => p.shadow_float,
-        Shade::Dock => p.shadow_dock.mix(p.shadow_float, plate.lift),
-        Shade::Tip => p.shadow_tip,
+    let one = |s: Shadow| [s, Shadow { color: s.color.alpha(0.0), ..s }];
+    let shadows = match plate.shade? {
+        Shade::Float => one(p.shadow_float),
+        Shade::Dock => one(p.shadow_dock.mix(p.shadow_float, plate.lift)),
+        Shade::Tip => one(p.shadow_tip),
+        Shade::Window => p.shadow_window,
         Shade::None => return None,
     };
     let r = plate.rect;
-    let style = shadow::Style::float(shadow, plate.radius, plate.alpha);
+    let style = shadow::Style::float(shadows, plate.radius, plate.alpha);
     Some(shadow::element(&programs.shadow, plate.bounds(0.0), (r.x, r.y, r.w, r.h), style))
 }
 

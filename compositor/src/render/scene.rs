@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use seon_anim::{preset, preset::ms, Animation, Curve, Preset};
 
 use super::plate::Look;
-use crate::login::PAUSE;
 
 /// 화면 밖으로 나가는 거리 (독은 그림자까지)
 const BAR: f64 = -34.0;
@@ -29,8 +28,8 @@ pub struct Now {
 pub struct Scene([Option<Animation>; 3]);
 
 impl Scene {
-    /// `desktop` = 바탕화면이 보여야 하나. `scale` = 화면 픽셀에 맞추기
-    pub fn update(&mut self, desktop: bool, animate: bool, scale: f64, now: Instant) -> Now {
+    /// `desktop` = 바탕화면이 보여야 하나. `pause` = 나타나기 전에 배경만 남아 있는 시간. `scale` = 화면 픽셀에 맞추기
+    pub fn update(&mut self, desktop: bool, pause: Duration, animate: bool, scale: f64, now: Instant) -> Now {
         let to = if desktop { 1.0 } else { 0.0 };
         let mut moving = false;
         let mut go = |i: usize, enter: Preset, wait: Duration| {
@@ -39,7 +38,7 @@ impl Scene {
             if !animate {
                 *anim = still;
             } else if anim.to != to {
-                let (preset, wait) = if desktop { (enter, PAUSE + wait) } else { (preset::CLOSE, Duration::ZERO) };
+                let (preset, wait) = if desktop { (enter, pause + wait) } else { (preset::CLOSE, Duration::ZERO) };
                 *anim = Animation::starting_at(anim.value(now), to, preset, now + wait);
             }
             moving |= anim.from != anim.to && !anim.is_done(now);
@@ -53,22 +52,23 @@ impl Scene {
 
 #[test]
 fn background_alone_in_between() {
+    use crate::login::PAUSE;
     let (mut s, t0) = (Scene::default(), Instant::now());
     let at = |n| t0 + ms(n);
-    let first = s.update(true, true, 1.0, t0);
+    let first = s.update(true, PAUSE, true, 1.0, t0);
     assert!(first.bar.offset == 0.0 && first.window.alpha == 1.0 && !first.moving);
 
     // 로그아웃: 다 사라진 뒤에는 아무것도 없다
-    assert!(s.update(false, true, 1.0, t0).moving);
-    let away = s.update(false, true, 1.0, at(170));
+    assert!(s.update(false, PAUSE, true, 1.0, t0).moving);
+    let away = s.update(false, PAUSE, true, 1.0, at(170));
     assert!(away.bar.alpha == 0.0 && away.dock.alpha == 0.0 && away.window.alpha == 0.0 && !away.moving);
 
     // 로그인: 잠깐 배경만 있다가
-    s.update(true, true, 1.0, at(1000));
-    let pause = s.update(true, true, 1.0, at(1000) + PAUSE);
+    s.update(true, PAUSE, true, 1.0, at(1000));
+    let pause = s.update(true, PAUSE, true, 1.0, at(1000) + PAUSE);
     assert!(pause.bar.alpha == 0.0 && pause.window.alpha == 0.0 && pause.moving);
-    let done = s.update(true, true, 1.0, at(1000) + PAUSE + ms(420));
+    let done = s.update(true, PAUSE, true, 1.0, at(1000) + PAUSE + ms(420));
     assert_eq!(done, first);
     // 끄면 바로
-    assert_eq!(s.update(false, false, 1.0, at(3000)).window.alpha, 0.0);
+    assert_eq!(s.update(false, PAUSE, false, 1.0, at(3000)).window.alpha, 0.0);
 }

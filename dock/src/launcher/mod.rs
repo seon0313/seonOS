@@ -392,7 +392,7 @@ impl Launcher {
         self.picked = (!text.is_empty() && !self.found.is_empty()).then_some(0);
         let center = match self.sum {
             Some(v) => Some(Center::Sum(format!("= {}", calc::pretty(v)))),
-            None if self.found.is_empty() && !text.is_empty() => Some(Center::Nothing(format!("‘{text}’에 맞는 게 없어요"))),
+            None if self.found.is_empty() && !text.is_empty() => Some(Center::Nothing(format!("‘{text}’에 대한 결과가 없습니다."))),
             None => None,
         };
         match center {

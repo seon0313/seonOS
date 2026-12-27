@@ -13,15 +13,22 @@ use crate::{color, mix, over, radius, surface, swap};
 
 /// options: (이름, 선택됨, 눌렀을 때 메시지)
 pub fn segmented<'a, M: Clone + 'a>(options: impl IntoIterator<Item = (String, bool, M)>) -> Element<'a, M> {
-    build(options, Length::Shrink)
+    build(options, Length::Shrink, PADDING, None)
 }
 
 /// 폭을 꽉 채우고 칸을 똑같이 나눈다
 pub fn segmented_wide<'a, M: Clone + 'a>(options: impl IntoIterator<Item = (String, bool, M)>) -> Element<'a, M> {
-    build(options, Length::Fill)
+    build(options, Length::Fill, PADDING, None)
 }
 
-fn build<'a, M: Clone + 'a>(options: impl IntoIterator<Item = (String, bool, M)>, width: Length) -> Element<'a, M> {
+/// 반투명한 창 위에: 바탕의 색과 칸의 좌우 여백을 따로 준다
+pub fn segmented_on<'a, M: Clone + 'a>(options: impl IntoIterator<Item = (String, bool, M)>, padding: f32, track: fn() -> Color) -> Element<'a, M> {
+    build(options, Length::Shrink, padding, Some(track))
+}
+
+const PADDING: f32 = 14.0;
+
+fn build<'a, M: Clone + 'a>(options: impl IntoIterator<Item = (String, bool, M)>, width: Length, padding: f32, track: Option<fn() -> Color>) -> Element<'a, M> {
     let mut selected = None;
     let items = options.into_iter().enumerate().map(|(i, (label, on, msg))| {
         if on {
@@ -38,20 +45,21 @@ fn build<'a, M: Clone + 'a>(options: impl IntoIterator<Item = (String, bool, M)>
         })
         .selected(on)
         .on_press(msg)
-        .padding([0, 14])
+        .padding([0.0, padding])
         .height(26)
         .width(width)
         .center_x()
         .into()
     });
     let content = row(items.collect::<Vec<_>>()).spacing(2).padding(3).into();
-    Element::new(Segments { content, selected })
+    Element::new(Segments { content, selected, track })
 }
 
 /// 바탕 알약과 고른 칸의 알약을 칸들 밑에 그린다
 struct Segments<'a, M> {
     content: Element<'a, M>,
     selected: Option<usize>,
+    track: Option<fn() -> Color>,
 }
 
 struct State {
@@ -140,7 +148,7 @@ impl<M> Widget<M, Theme, iced::Renderer> for Segments<'_, M> {
         let state = tree.state.downcast_ref::<State>();
         let p = crate::palette(theme);
         let mut pill = |bounds, c| r.fill_quad(renderer::Quad { bounds, border: border::rounded(radius::FULL), ..Default::default() }, Background::Color(c));
-        pill(layout.bounds(), color(p.surface_3));
+        pill(layout.bounds(), self.track.map_or(color(p.surface_3), |track| track()));
         if let Some(i) = state.at {
             let cell = Self::cell(layout, i);
             let bounds = Rectangle { x: cell.x + state.x.get(now), width: cell.width + state.width.get(now), ..cell };

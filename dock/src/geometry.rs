@@ -4,13 +4,19 @@
 //! 커서가 올라가면 가까운 아이콘일수록 커지고(최대 1.45배, 140px 까지), 커서 아래 지점은 제자리에 있다.
 //! 좌표 x 는 쉬는 판의 왼쪽 끝이 0.
 
-use seon_theme::dock::{GAP, ICON, MAGNIFY, PADDING, REACH};
+use std::sync::OnceLock;
 
-use seon_apps::APPS;
+use seon_apps::{pinned::SETUP, App, APPS};
+use seon_theme::dock::{GAP, ICON, MAGNIFY, PADDING, REACH, SEPARATOR};
 
-pub const N: usize = APPS.len();
-/// 구분선이 차지하는 폭 (선은 1px)
-const SEPARATOR: f32 = 2.0;
+/// 자리의 수. 설치 앱을 시험할 때만 마지막까지 쓴다
+pub const N: usize = APPS.len() + 1;
+
+/// 독에 놓이는 앱들
+pub fn apps() -> &'static [&'static App] {
+    static LIST: OnceLock<Vec<&App>> = OnceLock::new();
+    LIST.get_or_init(|| APPS.iter().chain(seon_ipc::in_setup().then_some(&SETUP)).collect())
+}
 
 /// 움직이는 값 전부. 이 값들을 섞으면(lerp) 중간 모습이 된다
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,7 +30,7 @@ pub struct Frame {
 fn before(i: usize) -> f32 {
     match i {
         0 => PADDING,
-        i if APPS[i].separated => GAP + SEPARATOR + GAP,
+        i if apps()[i].separated => GAP + SEPARATOR + GAP,
         _ => GAP,
     }
 }
@@ -37,6 +43,9 @@ impl Frame {
         let rest = Self::REST;
         let u = u.clamp(0.0, rest.width());
         let sizes = std::array::from_fn(|i| {
+            if i >= apps().len() {
+                return ICON;
+            }
             let d = (u - rest.icon(i).0 - ICON / 2.0).abs();
             let near = if d < REACH { (1.0 + (std::f32::consts::PI * d / REACH).cos()) / 2.0 } else { 0.0 };
             ICON * (1.0 + MAGNIFY * near)
@@ -56,7 +65,7 @@ impl Frame {
 
     /// 왼쪽부터 차례로: 빈칸, 아이콘, 빈칸, 아이콘 … 빈칸
     fn segments(&self) -> impl Iterator<Item = f32> + '_ {
-        (0..N).flat_map(|i| [before(i), self.sizes[i]]).chain([PADDING])
+        (0..apps().len()).flat_map(|i| [before(i), self.sizes[i]]).chain([PADDING])
     }
 
     pub fn width(&self) -> f32 {
@@ -70,7 +79,7 @@ impl Frame {
     }
 
     pub fn separators(&self) -> impl Iterator<Item = f32> + '_ {
-        (0..N).filter(|&i| APPS[i].separated).map(|i| self.icon(i).0 - GAP - SEPARATOR)
+        (0..apps().len()).filter(|&i| apps()[i].separated).map(|i| self.icon(i).0 - GAP - SEPARATOR)
     }
 
     pub fn lerp(self, to: Self, t: f32) -> Self {
@@ -82,7 +91,7 @@ impl Frame {
 /// 커서에서 가장 가까운 앱 (이름표)
 pub fn nearest(u: f32) -> usize {
     let distance = |i: usize| (Frame::REST.icon(i).0 + ICON / 2.0 - u).abs();
-    (0..N).min_by(|&a, &b| distance(a).total_cmp(&distance(b))).unwrap()
+    (0..apps().len()).min_by(|&a, &b| distance(a).total_cmp(&distance(b))).unwrap()
 }
 
 #[cfg(test)]
@@ -114,7 +123,7 @@ mod tests {
         for u in 1..=410 {
             let f = Frame::at(u as f32);
             assert!((f.left - last.left).abs() < 2.5, "{u}: {} → {}", last.left, f.left);
-            assert!((0..N).all(|i| (f.icon(i).0 - last.icon(i).0).abs() < 2.5));
+            assert!((0..apps().len()).all(|i| (f.icon(i).0 - last.icon(i).0).abs() < 2.5));
             last = f;
         }
     }
