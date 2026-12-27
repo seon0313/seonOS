@@ -1,0 +1,10 @@
+#%PAM-1.0
+# 설치 USB 의 계정. 비밀번호가 없다
+auth     required pam_permit.so
+account  required pam_permit.so
+password required pam_deny.so
+session  required pam_loginuid.so
+session  optional pam_keyinit.so force revoke
+session  required pam_env.so
+session  required pam_limits.so
+session  required pam_systemd.so

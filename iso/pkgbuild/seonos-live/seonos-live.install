@@ -1,0 +1,4 @@
+post_install() {
+  id live >/dev/null 2>&1 || useradd -m -G wheel -c "seonOS" -s /bin/bash live
+  passwd -d live >/dev/null
+}

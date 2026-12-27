@@ -6,6 +6,8 @@
 //! 로그아웃  may-log-out ▶ 로그인 화면을 뒤에서 미리 띄운다 (안 하기로 하면 끝낸다)
 //!           log-out ▶ 아직이면 띄운다 ── ready, gone ──▶ 화면을 넘긴다 ── shown ──▶ 세션을 끝낸다
 //! ```
+//!
+//! 설치 USB 로 켰을 때(worker::live)는 로그인 화면 없이 그 계정의 세션을 바로 열고, 끝나면 다시 연다.
 
 use std::collections::VecDeque;
 use std::fs;
@@ -92,6 +94,7 @@ struct Daemon {
     /// 로그아웃하는 중이고, 배경만 남았나
     leaving: Option<bool>,
     fallen: VecDeque<Instant>,
+    live: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -117,8 +120,8 @@ pub fn run() -> Result<(), Fail> {
 }
 
 fn serve(stop: UnixStream) -> Result<(), Fail> {
-    let mut d = Daemon::default();
-    d.start_greeter()?;
+    let mut d = Daemon { live: worker::live(), ..Daemon::default() };
+    d.start()?;
     loop {
         let mut from: Vec<(Who, bool, RawFd)> = vec![];
         for who in [Who::Greeter, Who::Session, Who::Checking] {
@@ -171,6 +174,14 @@ impl Daemon {
             Who::Session => &mut self.session,
             Who::Checking => &mut self.checking,
         }
+    }
+
+    fn start(&mut self) -> Result<(), Fail> {
+        let Some(user) = &self.live else { return self.start_greeter() };
+        let mut p = Place::new(user)?;
+        p.open()?;
+        self.session = Some(p);
+        Ok(())
     }
 
     fn start_greeter(&mut self) -> Result<(), Fail> {
@@ -255,6 +266,13 @@ impl Daemon {
             }
             (Who::Greeter, "left") => self.turn_to_session(),
             (Who::Session, "look") => remember_look(rest),
+            // 돌아갈 로그인 화면이 없다. 세션이 다 사라지면 새로 연다
+            (Who::Session, "may-log-out" | "log-out") if self.live.is_some() => {}
+            (Who::Session, "gone") if self.live.is_some() => {
+                if let Some(p) = &mut self.session {
+                    p.control.send(&["stop"]);
+                }
+            }
             (Who::Session, "may-log-out") if self.leaving.is_none() => {
                 if rest == "1" {
                     self.start_greeter()?;
@@ -293,7 +311,7 @@ impl Daemon {
                 if let Some(p) = self.place(who).take() {
                     p.stop();
                 }
-                if who == Who::Greeter {
+                if who == Who::Greeter || self.live.is_some() {
                     return self.fell();
                 }
                 self.refuse(Refused::from_id(rest));
@@ -313,6 +331,7 @@ impl Daemon {
                 self.refuse(Refused::Broken);
                 Ok(())
             }
+            Who::Session if self.live.is_some() => self.fell(),
             Who::Session => {
                 self.leaving = None;
                 if self.greeter.is_some() {
@@ -339,7 +358,7 @@ impl Daemon {
         if self.fallen.len() >= TRIES {
             return Err("로그인 화면이 자꾸 끝난다. 그만둔다".into());
         }
-        self.start_greeter()
+        self.start()
     }
 }
 

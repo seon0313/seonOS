@@ -1,0 +1,5 @@
+# ARM64 에서만 풀지 않는 것
+# 보드마다의 장치 설명(146MB). UEFI 로 켜는 기기는 펌웨어가 준다
+boot/dtbs/*
+# 압축한 커널. GRUB 은 옆의 Image 를 읽는다
+boot/Image.gz

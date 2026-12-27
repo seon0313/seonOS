@@ -1,0 +1,2 @@
+# 설치 프로그램(seon-install)과, 체험 중 터미널에서 문제를 살펴볼 때
+live ALL=(ALL:ALL) NOPASSWD: ALL

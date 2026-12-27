@@ -1,0 +1,61 @@
+# 두 아키텍처에 똑같이 들어가는 것. 한 줄에 하나, # 뒤는 까닭.
+# seonOS 자신이 꼭 필요로 하는 것(글꼴, libinput, PAM ...)은 pkgbuild/seonos/PKGBUILD 의 depends 에 있다.
+base
+sudo
+nano
+
+# 켜기
+mkinitcpio
+grub
+efibootmgr
+os-prober               # Windows 등을 부팅 메뉴에 올린다
+dosfstools              # EFI 파티션
+e2fsprogs
+zram-generator          # 메모리가 작은 컴퓨터: 압축 스왑
+
+# 네트워크와 블루투스 (제어센터가 NetworkManager 와 BlueZ 를 쓴다)
+networkmanager
+wpa_supplicant
+wireless-regdb          # 나라별 와이파이 채널
+bluez
+
+# 소리 (제어센터가 wpctl 을 쓴다)
+pipewire
+pipewire-pulse
+pipewire-alsa
+wireplumber
+rtkit
+alsa-ucm-conf
+sof-firmware            # 요즘 노트북의 소리
+
+# 배터리, 전원 모드, 권한
+upower
+power-profiles-daemon
+polkit
+
+# 그래픽: OpenGL 드라이버는 mesa 하나에 다 있다
+mesa
+
+# 펌웨어: 묶음(linux-firmware) 대신 PC 에 쓰이는 것만
+linux-firmware-amdgpu
+linux-firmware-atheros
+linux-firmware-broadcom
+linux-firmware-intel
+linux-firmware-marvell
+linux-firmware-mediatek
+linux-firmware-realtek
+linux-firmware-other
+
+# 독에 있는 앱
+foot
+nautilus
+gvfs                    # 파일: 휴지통, USB
+firefox
+firefox-i18n-ko
+xdg-user-dirs
+wl-clipboard
+
+# 글꼴: 원티드 산스는 seonos 패키지에 있고, 한자와 가나, 이모지는 여기서
+adobe-source-han-sans-kr-fonts
+ttf-dejavu              # 터미널 (고정폭)
+noto-fonts-emoji

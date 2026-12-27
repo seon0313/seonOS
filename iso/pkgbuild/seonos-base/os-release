@@ -1,0 +1,6 @@
+NAME="seonOS"
+PRETTY_NAME="seonOS"
+ID=seonos
+ID_LIKE=arch
+HOME_URL="https://github.com/seon0313/seonOS"
+LOGO=seonos

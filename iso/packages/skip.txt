@@ -1,0 +1,27 @@
+# 패키지에는 있지만 풀지 않는 것 (pacman 의 NoExtract). 설치된 컴퓨터에도 적혀 있어서 업데이트해도 다시 생기지 않는다.
+# 되살리려면 /etc/pacman.conf 에서 그 줄을 지우고 패키지를 다시 설치한다.
+
+# 문서와 개발용
+usr/share/doc/*
+usr/share/gtk-doc/*
+usr/share/info/*
+usr/share/help/*
+# 한국어와 영어가 아닌 번역
+usr/share/locale/*
+!usr/share/locale/ko/*
+!usr/share/locale/en*
+!usr/share/locale/locale.alias
+# 데이터센터 스위치와 서버용 랜 카드, 공유기용 칩의 펌웨어
+usr/lib/firmware/mrvl/prestera/*
+usr/lib/firmware/mediatek/mt7996/*
+usr/lib/firmware/mediatek/mt798*
+usr/lib/firmware/mediatek/mt8*
+usr/lib/firmware/dpaa2/*
+usr/lib/firmware/cxgb*
+usr/lib/firmware/vxge/*
+usr/lib/firmware/phanfw*
+usr/lib/firmware/intel/ice/*
+usr/lib/firmware/intel/qat/*
+usr/lib/firmware/ath1*k/IPQ*
+usr/lib/firmware/ath12k/QCN*
+usr/lib/firmware/ath11k/QCN*

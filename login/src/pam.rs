@@ -261,6 +261,8 @@ impl Drop for Login {
 /// 서비스가 쓰는 PAM 설정의 이름 (files/pam.d)
 pub const SERVICE: &str = "seon-login";
 pub const GREETER: &str = "seon-login-greeter";
+/// 설치 USB 에만 있다 (iso/pkgbuild/seonos-live)
+pub const LIVE: &str = "seon-login-live";
 
 /// 루트가 아닌 프로그램이 자기 주인의 비밀번호만 확인한다 (창 모드). 로그인 설정이 없는 컴퓨터에서도 되게 배포판의 공용 설정을 쓴다
 pub fn check_mine(user: &str, password: Secret) -> Result<(), Refused> {

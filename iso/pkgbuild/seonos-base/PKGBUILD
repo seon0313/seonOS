@@ -1,0 +1,18 @@
+# 설치한 컴퓨터의 기본 설정: 켜면 뜨는 서비스, 관리자 권한, 압축 스왑, 패키지 서명 키.
+pkgname=seonos-base
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="seonOS 시스템 설정"
+arch=(any)
+license=(custom)
+depends=(seonos sudo zram-generator pacman)
+backup=(etc/sudoers.d/10-wheel)
+
+package() {
+  cd "$startdir"
+  install -Dm644 seonos-keyring.service "$pkgdir/usr/lib/systemd/system/seonos-keyring.service"
+  install -Dm644 zram.conf "$pkgdir/usr/lib/systemd/zram-generator.conf.d/seonos.conf"
+  install -Dm644 os-release "$pkgdir/usr/share/seonos/os-release"
+  install -dm750 "$pkgdir/etc/sudoers.d"
+  install -m440 wheel "$pkgdir/etc/sudoers.d/10-wheel"
+}

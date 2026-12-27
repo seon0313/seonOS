@@ -1,0 +1,8 @@
+linux
+intel-ucode
+amd-ucode
+linux-firmware-nvidia   # nouveau 가 RTX 에서 쓰는 GSP. 없으면 화면이 안 나오는 카드가 있다
+linux-firmware-radeon   # 오래된 AMD
+linux-firmware-cirrus   # 노트북 스피커 앰프
+vulkan-intel
+vulkan-radeon

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# seonOS 설치 ISO 만들기. 저장소 어디서든:
+#
+#   iso/build                 x86_64 와 aarch64 둘 다
+#   iso/build x86_64          하나만
+#   iso/build --clean         받아 둔 패키지와 중간 결과 지우기
+#
+# 결과는 iso/out/. docker 나 podman 만 있으면 된다 (호스트 CPU 는 상관없다).
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$here")
+engine=${ENGINE:-$(command -v docker || command -v podman || true)}
+[ -n "$engine" ] || { echo "docker 나 podman 이 필요하다" >&2; exit 1; }
+image=seonos-iso-builder
+cache=${SEONOS_ISO_CACHE:-seonos-iso-cache}   # 이름이면 볼륨, /로 시작하면 폴더 (맥에서는 볼륨이어야 한다)
+
+arches=()
+for a in "$@"; do
+  case $a in
+    x86_64|aarch64) arches+=("$a") ;;
+    --clean) "$engine" volume rm "$cache"; exit ;;
+    *) sed -n '2,9p' "$0"; exit 2 ;;
+  esac
+done
+[ ${#arches[@]} -gt 0 ] || arches=(x86_64 aarch64)
+
+# 회사 프록시가 있는 곳: 그 인증서도 함께 (없으면 아무것도 안 한다)
+context=$(mktemp -d); trap 'rm -rf "$context"' EXIT
+cp "$here/Dockerfile" "$here/rust-version" "$context/"
+[ -n "${SEONOS_EXTRA_CA:-}" ] && cp "$SEONOS_EXTRA_CA" "$context/extra-ca.crt"
+"$engine" build --network host ${HTTPS_PROXY:+--build-arg HTTPS_PROXY} -t "$image" "$context"
+
+mkdir -p "$here/out"
+# --privileged: 다른 CPU 의 프로그램 돌리기(binfmt)와 chroot 에 필요하다. 이 컴퓨터의 디스크는 건드리지 않는다
+"$engine" run --rm --privileged --network host \
+  ${HTTPS_PROXY:+-e HTTPS_PROXY -e https_proxy="$HTTPS_PROXY"} \
+  -e MIRROR_X86 -e MIRROR_ARM -e SOURCE_DATE_EPOCH="$(git -C "$repo" log -1 --format=%ct 2>/dev/null || date +%s)" \
+  -e REV="$(git -C "$repo" describe --always --dirty 2>/dev/null || echo unknown)" \
+  -e OWNER="$(id -u):$(id -g)" \
+  -v "$repo:/src:ro" -v "$cache:/work" -v "$here/out:/out" \
+  "$image" /src/iso/inside.sh "${arches[@]}"

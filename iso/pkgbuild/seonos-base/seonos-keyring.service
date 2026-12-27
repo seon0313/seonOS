@@ -1,0 +1,17 @@
+# pacman 이 패키지를 확인할 때 쓰는 키. 컴퓨터마다 달라야 해서 처음 켤 때 만든다
+[Unit]
+Description=Create this computer's package signing keyring
+ConditionPathExists=!/etc/pacman.d/gnupg/.seonos-ready
+RequiresMountsFor=/etc/pacman.d
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/usr/bin/pacman-key --init
+ExecStart=/usr/bin/pacman-key --populate
+ExecStart=/usr/bin/touch /etc/pacman.d/gnupg/.seonos-ready
+
+[Install]
+WantedBy=multi-user.target

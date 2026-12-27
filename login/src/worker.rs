@@ -22,6 +22,12 @@ pub const LINK: RawFd = 4;
 /// 로그인 화면을 돌리는 계정. 비밀번호가 없고 로그인할 수 없다
 pub const GREETER: &str = "seon-greeter";
 
+/// 설치 USB 로 켰을 때(iso/) 비밀번호 없이 바로 여는 계정. 그 ISO 에만 있는 서비스 설정이 정해 준다.
+/// 설치한 시스템에는 이 설정도, PAM 파일도, 계정도 없다
+pub fn live() -> Option<String> {
+    std::env::var("SEON_LIVE_USER").ok().filter(|u| !u.is_empty())
+}
+
 /// 끝내라고 한 뒤 이만큼 지나도 안 끝나면 강제로
 const PATIENCE: Duration = Duration::from_secs(3);
 
@@ -65,6 +71,7 @@ pub fn run() -> Result<(), Fail> {
                         Some(l) => l,
                         // 로그인 화면은 비밀번호 없이. 다른 계정은 확인을 거쳐야만 여기까지 온다
                         None if greeter => pam::Login::new(pam::GREETER, &user, Secret::default()).map_err(|r| r.id())?,
+                        None if live().as_ref() == Some(&user) => pam::Login::new(pam::LIVE, &user, Secret::default()).map_err(|r| r.id())?,
                         None => return Err("비밀번호 확인 없이는 열지 않는다".into()),
                     };
                     let child = match open_session(&mut login, &user, vt, greeter) {
@@ -127,6 +134,10 @@ fn open_session(login: &mut pam::Login, user: &str, vt: i32, greeter: bool) -> R
         c
     };
     command.env_clear();
+    if live().as_deref() == Some(user) {
+        // 상단바와 독 대신 설치 앱부터
+        command.env("SEON_LIVE", "1");
+    }
     for name in ["LANG", "LC_ALL", "RUST_LOG"] {
         if let Ok(v) = std::env::var(name) {
             command.env(name, v);

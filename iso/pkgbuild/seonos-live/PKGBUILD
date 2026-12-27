@@ -1,0 +1,33 @@
+# 설치 USB 에만 있는 것: 비밀번호 없는 계정으로 바로 켜기와 설치 프로그램.
+# 설치를 마치면 이 패키지를 통째로 지운다 (install/src/run.rs 의 leave_live_behind). 그래서 켜진 USB 만을 위한 것은 모두 여기 둔다
+pkgname=seonos-live
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="seonOS 설치 USB"
+arch=(x86_64 aarch64)
+license=(custom)
+depends=(
+  seonos
+  arch-install-scripts squashfs-tools dosfstools e2fsprogs util-linux efibootmgr grub   # 설치 프로그램이 부른다
+  mkinitcpio-archiso                                                                    # USB 로 켜기
+)
+options=(!strip !debug !lto)
+install=seonos-live.install
+
+build() {
+  cd "${SEONOS_SRC:-$startdir/../../..}"
+  export CARGO_PROFILE_RELEASE_STRIP=true
+  cargo build --release --locked -p seon-install
+}
+
+package() {
+  cd "${SEONOS_SRC:-$startdir/../../..}"
+  local out=${CARGO_TARGET_DIR:-target}/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release here=iso/pkgbuild/seonos-live
+  install -Dm755 "$out/seon-install" "$pkgdir/usr/bin/seon-install"
+  install -Dm644 $here/seon-login.conf "$pkgdir/usr/lib/systemd/system/seon-login.service.d/live.conf"
+  install -Dm644 $here/pam "$pkgdir/usr/lib/pam.d/seon-login-live"
+  install -Dm644 $here/mkinitcpio.conf "$pkgdir/usr/share/seonos-live/mkinitcpio.conf"
+  install -Dm644 $here/journald.conf "$pkgdir/usr/lib/systemd/journald.conf.d/seonos-live.conf"
+  install -dm750 "$pkgdir/etc/sudoers.d"
+  install -m440 $here/sudoers "$pkgdir/etc/sudoers.d/00-seonos-live"
+}

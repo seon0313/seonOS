@@ -1,0 +1,42 @@
+# seonOS 데스크탑. Arch 컴퓨터에서 바로: 이 폴더에서 `makepkg -si`
+# (iso/build 는 같은 파일을 다른 아키텍처로도 빌드한다. 그때만 SEONOS_SRC 등이 정해져 있다)
+pkgname=seonos
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Rust 로 만든 Wayland 데스크탑"
+arch=(x86_64 aarch64)
+url="https://github.com/seon0313/seonOS"
+license=(custom)
+# 옆의 .so 는 판까지 적는다: Arch 가 라이브러리를 올려 맞지 않게 되면, 깨진 채 업데이트되지 않고 pacman 이 멈춰 알려 준다
+depends=(
+  libinput libxkbcommon wayland mesa libglvnd systemd-libs pam glibc gcc-libs
+  networkmanager bluez upower power-profiles-daemon wireplumber    # 제어센터
+  gsettings-desktop-schemas dconf adwaita-icon-theme               # GTK 앱에 색 모드와 창 버튼 위치를 알린다
+  xdg-utils foot fontconfig
+)
+makedepends=(cargo pkgconf)
+options=(!strip !debug !lto)
+bins=(seon-login seon-greeter seon-compositor seon-panel seon-dock seon-settings seon-ime)
+
+build() {
+  cd "${SEONOS_SRC:-$startdir/../../..}"
+  export CARGO_PROFILE_RELEASE_STRIP=true
+  cargo build --release --locked --features seon-compositor/tty $(printf -- '-p %s ' "${bins[@]}")
+}
+
+package() {
+  cd "${SEONOS_SRC:-$startdir/../../..}"
+  local out=${CARGO_TARGET_DIR:-target}/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release b
+  for b in "${bins[@]}"; do install -Dm755 "$out/$b" "$pkgdir/usr/bin/$b"; done
+
+  install -d "$pkgdir/usr/lib/systemd/system"
+  sed 's|/usr/local/bin/|/usr/bin/|' login/files/seon-login.service >"$pkgdir/usr/lib/systemd/system/seon-login.service"
+  install -Dm644 login/files/pam.d/seon-login-greeter "$pkgdir/usr/lib/pam.d/seon-login-greeter"
+  install -Dm644 login/files/pam.d/seon-login.arch "$pkgdir/usr/lib/pam.d/seon-login"
+  install -Dm644 iso/pkgbuild/seonos/sysusers.conf "$pkgdir/usr/lib/sysusers.d/seonos.conf"
+  install -Dm644 -t "$pkgdir/usr/share/fonts/seonos" theme/fonts/*.ttf
+  install -Dm644 theme/fonts/OFL.txt "$pkgdir/usr/share/licenses/seonos/WantedSans-OFL.txt"
+  install -Dm644 iso/pkgbuild/seonos/fonts.conf "$pkgdir/usr/share/fontconfig/conf.avail/50-seonos.conf"
+  install -d "$pkgdir/usr/share/fontconfig/conf.default"
+  ln -s ../conf.avail/50-seonos.conf "$pkgdir/usr/share/fontconfig/conf.default/50-seonos.conf"
+}
