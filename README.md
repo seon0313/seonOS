@@ -28,11 +28,18 @@ seonOS/
 ├── icons/                  공용 아이콘 (Wi-Fi, 배터리 0~100, 창 버튼 글리프) — 모두 같은 디자인 규칙
 │   ├── cursors/            마우스 포인터 그림 25개 (SVG, 32 격자)
 │   └── src/cursor.rs       포인터 크기, 클릭 지점, 이름표
-├── ipc/                    컴포지터 ↔ 셸 UI 통신 (포커스된 앱, 열린 창, 재질 판 모양, 레이어 숨기기, 런처 열고 닫기, 복사, 로그아웃 묻기, 끝나는 화면)
+├── ipc/                    컴포지터 ↔ 셸 UI 통신 (포커스된 앱, 열린 창, 재질 판 모양, 레이어 숨기기, 런처 열고 닫기, 복사, 로그아웃 묻기, 끝나는 화면, 로그인)
 ├── hangul/                 두벌식 조합, 초성, 영문 자판으로 친 한글 (입력기와 런처 찾기가 함께 쓴다)
 ├── ime/src/                한글 입력기 seon-ime (input-method 클라이언트, 화면 없음)
 │   ├── typing.rs           키 하나마다 무엇을 할지
 │   └── main.rs             Wayland 연결
+├── login/                  로그인 서비스 seon-login: 비밀번호 확인(PAM), 세션 열기, 화면 넘기기 → login/README.md
+│   └── files/              systemd 서비스와 PAM 설정 (손으로 놓는다)
+├── greeter/src/            로그인 화면 (layer-shell 클라이언트, iced)
+│   ├── main.rs             동작
+│   ├── view.rs             배치와 그리기
+│   ├── part.rs             요소마다 나타나고 사라지는 움직임
+│   └── glass.rs            비밀번호 칸의 바탕
 ├── settings/src/           설정 앱 (iced + seon-ui): 왼쪽 섹션 목록 + 오른쪽 카드들
 │   ├── ui.rs               설정 앱만 쓰는 부품 (사이드바, 목록 항목)
 │   ├── thumb.rs            배경화면 미리보기
@@ -72,7 +79,10 @@ seonOS/
     ├── keybinds.rs         단축키 테이블        ← 단축키 추가는 여기
     ├── input.rs            키보드/마우스 → 단축키 or 앱으로 전달
     ├── backend/
-    │   └── winit.rs        기존 데스크탑 위 창으로 실행 (개발용)
+    │   ├── winit.rs        기존 데스크탑 위 창으로 실행 (개발용)
+    │   ├── drm.rs          모니터에 바로 (DRM/KMS + libinput, `--features tty`)
+    │   └── seat.rs         그 장치들을 쓸 권한과 화면 넘겨받기 (logind)
+    ├── login.rs            로그인 화면 ↔ 바탕화면의 차례
     ├── ipc.rs              셸 UI 와 통신 (유닉스 소켓)
     ├── settings.rs         설정 파일 변경 감지 → 반영
     ├── decorations/        서버측 타이틀바: mod.rs (버튼 배치·클릭), draw.rs (SVG → 텍스처)
@@ -84,7 +94,8 @@ seonOS/
     │   ├── wallpaper.rs    바탕화면 그림 (화면에 맞춰 줄이기, 겹쳐 바꾸기)
     │   ├── pointer.rs      마우스 포인터
     │   ├── appear.rs       새 창이 떠오르는 움직임
-    │   ├── curtain.rs      확인 창 뒤의 어두운 막, 끝나는 화면 (잠자기·종료·로그아웃)
+    │   ├── curtain.rs      확인 창 뒤의 어두운 막, 끝나는 화면 (잠자기·종료)
+    │   ├── scene.rs        로그인·로그아웃할 때 상단바, 독, 창이 나타나고 사라지는 움직임
     │   ├── tone.rs         색 모드·블러가 바뀌는 동안의 사이 모습
     │   ├── shadow.rs/.frag 창·독·메뉴 그림자 + 창 테두리
     │   └── rounded.rs/.frag    창 본문 둥근 모서리
@@ -158,13 +169,13 @@ impl Module for Volume {
 | 이 컴퓨터에 관하여, 시스템 설정 | 설정 앱을 그 화면으로 연다 |
 | 잠자기 | 바로 잠자기 (logind `Suspend`). 깨어나면 화면이 돌아온다 |
 | 재시동, 시스템 종료 | 확인 창을 거쳐 logind `Reboot` / `PowerOff` |
-| 로그아웃 (`Super+Esc`) | 확인 창을 거쳐 seonOS 를 끝낸다 |
+| 로그아웃 (`Super+Esc`) | 확인 창을 거쳐 앱을 모두 닫고 로그인 화면으로 |
 
 - 확인 창은 닫힐 앱의 아이콘과 수를 보여준다. 답할 때까지 다른 창, 상단바, 단축키는 반응하지 않는다. Enter = 하기, Esc = 취소, Tab = 단추 옮기기
 - **재시동·종료·잠자기는 컴퓨터 전체에 듣는다.** 다른 데스크탑 안의 창으로 띄웠을 때도 그 컴퓨터(가상 머신이면 가상 머신)가 꺼진다
 - logind 가 받아들인 뒤에 화면이 어두워지고, 다 어두워지면 놓아준다 (delay inhibitor). 권한이 없거나 다른 앱이 막으면 화면은 그대로 두고 까닭을 알려준다
 - 저장하지 않은 앱에 먼저 물어보지는 않는다 (TODO)
-- `Super+Shift+Esc` 는 묻지 않고 바로 끝낸다. 컴포지터가 혼자 하므로 상단바가 멈췄을 때도 빠져나올 수 있다
+- `Super+Shift+Esc` 는 묻지 않고 컴포지터를 바로 끝낸다 (실제 세션이면 로그인 화면으로). 컴포지터가 혼자 하므로 상단바가 멈췄을 때도 빠져나올 수 있다
 - 메뉴 항목 추가 = `logo_menu.rs` 의 `items` 에 한 줄
 
 ## 독 앱 추가하기
@@ -348,6 +359,8 @@ sudo dnf install libxkbcommon-devel wayland-devel mesa-libEGL-devel foot
 cargo build && cargo run -p seon-compositor
 # 앱 하나를 같이 띄우려면
 cargo run -p seon-compositor -- -c foot
+# 로그인 화면부터 (비밀번호는 지금 계정의 것)
+cargo run -p seon-compositor -- --login
 ```
 
 | 단축키          | 동작              |
@@ -358,11 +371,14 @@ cargo run -p seon-compositor -- -c foot
 | Super + M       | 최소화            |
 | Super + Shift+M | 최소화한 창 복원  |
 | Super + ↑       | 최대화/복원       |
-| Super + Esc     | 로그아웃 (물어본다) |
+| Super + Esc     | 로그아웃 (물어본다) → 로그인 화면 |
 | Super + Shift + Esc | 묻지 않고 바로 끝내기 |
+| Ctrl + Alt + F1~F12 | 다른 화면(tty)으로 (모니터에 바로 띄웠을 때) |
 
 > 호스트 데스크탑(GNOME 등)이 Super 키를 먼저 가로챌 수 있다. 그럴 땐 `keybinds.rs` 에서 `mods.logo` 를 `mods.alt` 로 바꿔서 테스트.
 > GNOME 은 `Super+Space` 를 입력 소스 전환에 쓴다. 런처는 독의 맨 왼쪽 아이콘으로도 열린다.
+
+컴퓨터를 켤 때 뜨게 하려면(로그인 화면, 실제 세션) [login/README.md](login/README.md).
 
 ## 앞으로 할 것
 
@@ -372,5 +388,4 @@ cargo run -p seon-compositor -- -c foot
 | 창 크기 조절 | `handlers/xdg_shell.rs` | `resize_request` 구현 (Smithay `smallvil` 예제의 `resize_grab.rs` 참고) |
 | 독: 실행 중 표시 | `dock/` | `wlr-foreign-toplevel-management` 프로토콜로 열린 창 목록 받기 |
 | 다중 모니터 | `compositor/` | 지금은 출력 1개 기준 (`space.outputs().next()`) |
-| 실제 로그인 세션 | `backend/udev.rs` | DRM/KMS + libinput + libseat. Smithay `anvil` 예제의 `udev.rs` 참고 |
-| 로그인 화면 | 별도 | greetd + 직접 만든 greeter, 또는 기존 디스플레이 매니저에 `.desktop` 세션 등록 |
+| 화면 잠금 | `login/`, `greeter/` | 로그인 화면을 그대로 쓰되 세션은 끝내지 않기 |
