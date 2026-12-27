@@ -3699,6 +3699,14 @@ name = "seon-ipc"
 version = "0.1.0"
 
 [[package]]
+name = "seon-login"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "seon-config",
+]
+
+[[package]]
 name = "seon-panel"
 version = "0.1.0"
 dependencies = [

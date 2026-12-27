@@ -1,0 +1,18 @@
+[Unit]
+Description=seonOS login screen
+After=systemd-user-sessions.service systemd-logind.service dbus.service plymouth-quit.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+# 로그인 화면이 뜨지 않으면 글자 로그인으로
+OnFailure=getty@tty1.service
+
+[Service]
+ExecStart=/usr/local/bin/seon-login
+StateDirectory=seon-login
+Restart=no
+# 세션은 logind 가 따로 묶는다. 서비스는 스스로 정리한다
+KillMode=mixed
+TimeoutStopSec=8
+
+[Install]
+Alias=display-manager.service

@@ -1,0 +1,9 @@
+[package]
+name = "seon-login"
+version = "0.1.0"
+edition = "2021"
+
+# 비밀번호 확인(PAM)과, 켰을 때 로그인 화면을 띄우고 세션을 여는 서비스
+[dependencies]
+libc = "0.2"
+seon-config = { path = "../config" }
