@@ -48,7 +48,8 @@ struct Block {
     children: Vec<Block>,
 }
 
-const COLUMNS: &str = "PATH,TYPE,SIZE,START,LOG-SEC,MODEL,VENDOR,SERIAL,WWN,TRAN,RM,HOTPLUG,RO,PTTYPE,PTUUID,PARTTYPE,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS";
+/// NAME 이 있어야 파티션이 디스크의 children 으로 들어온다. 없으면 lsblk 는 모두 한 줄로 늘어놓는다
+const COLUMNS: &str = "NAME,PATH,TYPE,SIZE,START,LOG-SEC,MODEL,VENDOR,SERIAL,WWN,TRAN,RM,HOTPLUG,RO,PTTYPE,PTUUID,PARTTYPE,FSTYPE,LABEL,PARTLABEL,MOUNTPOINTS";
 
 pub fn list() -> Result<Vec<Disk>, String> {
     // 방금 꽂은 디스크까지

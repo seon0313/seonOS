@@ -105,8 +105,8 @@ class VM:
         return path
 
     def key(self, *keys):
-        self.ask("send-key", keys=[{"type": "qcode", "data": k} for k in keys], **{"hold-time": 80})
-        time.sleep(0.25)
+        self.ask("send-key", keys=[{"type": "qcode", "data": k} for k in keys], **{"hold-time": 5})
+        time.sleep(0.6)
 
     def type(self, text):
         for c in text:
