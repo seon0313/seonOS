@@ -1,7 +1,7 @@
 //! 셸 UI(패널, 독)와 주고받는 유닉스 소켓 서버. 형식은 seon-ipc 크레이트.
 //!
-//!   보내기: 포커스된 앱, 열려 있는 창 목록, 런처가 열리고 닫힘, 로그아웃할지 물어 달라, 로그인 화면이 할 일
-//!   받기:   앱 메뉴를 패널이 띄우는지, 레이어 안 재질 판의 모양, 레이어 숨기기/다시 보이기, 런처 열기/닫기, 복사, 끝나는 화면, 로그인
+//!   보내기: 포커스된 앱, 열려 있는 창 목록, 런처가 열리고 닫힘, 로그아웃할지 물어 달라, 로그인 화면이 할 일, 설치 앱
+//!   받기:   앱 메뉴를 패널이 띄우는지, 레이어 안 재질 판의 모양, 레이어 숨기기/다시 보이기, 런처 열기/닫기, 복사, 끝나는 화면, 로그인, 설치 앱
 
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
@@ -128,6 +128,7 @@ impl Seon {
                 Request::MayLogOut(may) => self.may_log_out(may),
                 Request::LoginCheck(user, password) => self.login_check(user, password),
                 Request::LoginLeft => self.login_left(),
+                Request::Setup(setup) => self.setup_says(setup),
             }
         }
         if menu_shown != self.ipc.menu_shown() {

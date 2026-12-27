@@ -41,9 +41,8 @@ impl Style {
         Self { radius: seon_theme::window::RADIUS as f32, shadows: p.shadow_window, border: p.hairline, opacity: 1.0 }
     }
     /// 떠 있는 판 (독, 메뉴, 제어센터). 테두리는 앱이 그린다
-    pub fn float(shadow: Shadow, radius: f32, opacity: f32) -> Self {
-        let none = Shadow { color: Rgba(0, 0, 0, 0.0), ..shadow };
-        Self { radius, shadows: [shadow, none], border: Rgba(0, 0, 0, 0.0), opacity }
+    pub fn float(shadows: [Shadow; 2], radius: f32, opacity: f32) -> Self {
+        Self { radius, shadows, border: Rgba(0, 0, 0, 0.0), opacity }
     }
 
     /// 그림자가 퍼질 여백

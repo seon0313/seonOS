@@ -11,7 +11,7 @@ use crate::{login::Place, Seon};
 pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) {
     state.apply_settings(Settings::load());
     // 로그인 화면을 돌리는 계정에는 앱이 없다
-    if !matches!(state.login.place, Place::Greeter(_)) {
+    if !matches!(state.login.place, Place::Greeter(_)) && !state.login.rehearsal {
         state.apply_gtk_buttons();
         state.apply_gtk_mode();
     }
@@ -37,6 +37,10 @@ impl Seon {
         self.settings = new; // blur, 버튼 위치, 색 모드, 바탕화면 등은 그릴 때 이 값을 읽는다
         self.redraw();
         self.share_look();
+        // 설치 앱을 시험하면서 고른 것이 바깥 데스크톱까지 바꾸지 않게
+        if self.login.rehearsal {
+            return;
+        }
         if buttons_changed {
             self.apply_gtk_buttons();
         }

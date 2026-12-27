@@ -7,6 +7,8 @@
 //! - `Greeter` - 로그인 화면만 맡는다. 확인과 세션 열기는 서비스(seon-login)가 한다
 //! - `Session` - 바탕화면만 맡는다. 뒤에서 준비해 두었다가 화면을 넘겨받으면 나타난다
 //!
+//! `Window` 는 설치 앱부터 시작할 수도 있다 (`--setup`, setup.rs).
+//!
 //! 서비스와 주고받는 말은 seon-login 의 `wire`.
 
 use std::collections::BTreeSet;
@@ -30,7 +32,7 @@ use smithay::{
     utils::SERIAL_COUNTER,
 };
 
-use crate::{render::plate::has_content, Seon};
+use crate::{render::plate::has_content, setup::{self, Setup}, Seon};
 
 /// 로그인 화면의 레이어
 pub const LAYER: &str = "seon-login";
@@ -64,7 +66,7 @@ pub struct Login {
     pub place: Place,
     /// 바탕화면(상단바, 독, 창)이 보이나, 언제부터
     pub desktop: bool,
-    since: Instant,
+    pub since: Instant,
     greeter: Greeter,
     people: Vec<Person>,
     /// 상단바와 독이 뜨기를 기다리기 시작한 때
@@ -79,10 +81,14 @@ pub struct Login {
     pub painted: bool,
     /// 화면이 우리 것이다 (창 모드에서는 늘)
     pub on_screen: bool,
-    news: Sender<News>,
+    pub news: Sender<News>,
     /// 우리가 띄운 프로그램들 (프로세스 그룹). 로그인 화면은 따로
     pub children: Children,
     greeter_pid: Option<u32>,
+    /// 설치 앱이 떠 있는 동안 (재시동하거나 로그아웃하면 None)
+    pub setup: Option<Setup>,
+    /// 설치 앱을 창에서 시험한다: 설정은 임시 파일에 있고, 바깥 데스크톱의 설정은 건드리지 않는다
+    pub rehearsal: bool,
 }
 
 /// 다른 스레드에서 온 소식
@@ -91,12 +97,14 @@ pub enum News {
     Checked(Result<(), Refused>),
     /// 로그인 화면 프로그램이 끝났다 (프로세스 번호)
     GreeterEnded(u32),
+    /// 설치 앱이 끝났다
+    SetupEnded(u32),
 }
 
 pub type Children = Arc<Mutex<BTreeSet<u32>>>;
 
 impl Login {
-    pub fn new(place: Place, desktop: bool, news: Sender<News>) -> Self {
+    pub fn new(place: Place, desktop: bool, setup: bool, news: Sender<News>) -> Self {
         let on_screen = matches!(place, Place::Window);
         Self {
             place,
@@ -113,7 +121,14 @@ impl Login {
             news,
             children: Default::default(),
             greeter_pid: None,
+            rehearsal: setup && on_screen,
+            setup: setup.then(Setup::default),
         }
+    }
+
+    /// 바탕화면이 나타나기 전에 배경만 보이는 시간
+    pub fn pause(&self) -> Duration {
+        if self.setup.is_some() { setup::ASIDE } else { PAUSE }
     }
 
     /// 바탕화면 요소가 다 사라지고 잠깐 지났나
@@ -130,7 +145,7 @@ impl Login {
 
     /// 접속한 셸 UI 에 지금까지의 일을 알려줄 줄들
     pub fn story(&self) -> String {
-        if self.desktop {
+        if self.desktop || self.setup.is_some() {
             return String::new();
         }
         let mut lines = Greeting::Who(self.people.clone()).to_line();
@@ -149,6 +164,7 @@ pub fn init(state: &mut Seon, news: Channel<News>) {
                 News::Checked(Ok(())) => state.open_shell(),
                 News::Checked(Err(why)) => state.refuse(why),
                 News::GreeterEnded(pid) => state.greeter_ended(pid),
+                News::SetupEnded(pid) => state.setup_ended(pid),
             }
         }
     });
@@ -179,6 +195,7 @@ impl Seon {
     /// 처음 켜졌을 때: 로그인 화면이나 셸을 띄운다
     pub fn start(&mut self) {
         match self.login.place {
+            Place::Window | Place::Session(_) if self.login.setup.is_some() => self.start_setup(),
             Place::Window if self.login.desktop => self.spawn_shell(),
             Place::Window => self.spawn_greeter(),
             Place::Greeter(_) => self.spawn_greeter(),
@@ -186,7 +203,7 @@ impl Seon {
         }
     }
 
-    fn spawn_shell(&mut self) {
+    pub fn spawn_shell(&mut self) {
         for cmd in SHELL {
             self.spawn(cmd);
         }
@@ -194,7 +211,7 @@ impl Seon {
         self.spawn(&input_method);
     }
 
-    fn spawn_greeter(&mut self) {
+    pub fn spawn_greeter(&mut self) {
         if matches!(self.login.place, Place::Window) {
             self.login.people = people::me().map(|a| a.person).into_iter().collect();
         }
@@ -276,7 +293,7 @@ impl Seon {
     }
 
     /// 배경만 남은 화면에 상단바, 독, 창이 나타난다
-    fn enter_desktop(&mut self) {
+    pub fn enter_desktop(&mut self) {
         (self.login.desktop, self.login.since) = (true, Instant::now());
         self.login.greeter = Greeter::None;
         if let Some(pid) = self.login.greeter_pid.take() {
@@ -298,7 +315,7 @@ impl Seon {
             return;
         }
         self.login.tell(&["shown"]);
-        if matches!(self.login.place, Place::Session(_)) {
+        if matches!(self.login.place, Place::Session(_)) && self.login.setup.is_none() {
             self.enter_desktop();
         }
     }
@@ -317,6 +334,7 @@ impl Seon {
         }
         (self.login.desktop, self.login.since) = (false, Instant::now());
         self.login.closing = true;
+        self.leave_setup();
         self.set_launcher(false);
         self.clear_focus();
         match self.login.place {
@@ -338,6 +356,7 @@ impl Seon {
 
     /// 매번 이벤트를 처리한 뒤: 기다리던 것이 됐으면 다음으로
     pub fn login_tick(&mut self) {
+        self.setup_tick();
         if self.login.desktop {
             return;
         }
@@ -405,7 +424,7 @@ impl Seon {
 
     /// 컴포지터가 끝날 때: 띄운 것들도 끝낸다
     pub fn finish(&mut self) {
-        for pid in std::mem::take(&mut *self.login.children.lock().unwrap()).into_iter().chain(self.login.greeter_pid.take()) {
+        for pid in std::mem::take(&mut *self.login.children.lock().unwrap()).into_iter().chain(self.login.greeter_pid.take()).chain(self.login.setup.take().and_then(|s| s.pid)) {
             terminate(pid);
         }
     }
@@ -421,7 +440,7 @@ impl Seon {
     }
 
     /// 로그아웃: 로그인 화면 말고는 모두 끝낸다
-    fn close_everything(&mut self) {
+    pub fn close_everything(&mut self) {
         for pid in std::mem::take(&mut *self.login.children.lock().unwrap()) {
             terminate(pid);
         }
@@ -457,7 +476,7 @@ impl Seon {
 }
 
 /// 프로그램과 그것이 띄운 것까지 끝내라고 한다
-fn terminate(pid: u32) {
+pub fn terminate(pid: u32) {
     // Safety: 우리가 만든 프로세스 그룹
     unsafe { libc::kill(-(pid as libc::pid_t), libc::SIGTERM) };
 }
