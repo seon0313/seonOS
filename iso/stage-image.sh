@@ -12,8 +12,12 @@ stage_image() {
   out=/out/seonOS-$date-$arch.iso
   rm -rf "${W:?}/iso"; mkdir -p "$iso/boot/grub/fonts" "$iso/seonos/$arch"
 
+  # zstd 는 xz 보다 조금 크지만 훨씬 빨리 풀려서 USB 로 쓸 때도 가볍다.
+  # Arch Linux ARM 의 커널(7.4)은 zstd 로 압축한 squashfs 를 읽지 못해서 거기서만 xz
+  local pack=(-comp zstd -Xcompression-level "${ZSTD_LEVEL:-19}")
+  [ "$arch" = aarch64 ] && pack=(-comp xz)
   # 임시 폴더 안의 것은 빼고, 폴더 자체는 권한 그대로 둔다
-  mksquashfs "$root" "$iso/seonos/$arch/airootfs.sfs" -noappend -quiet -no-progress -comp zstd -Xcompression-level "${ZSTD_LEVEL:-19}" -b 1M \
+  mksquashfs "$root" "$iso/seonos/$arch/airootfs.sfs" -noappend -quiet -no-progress "${pack[@]}" -b 1M \
     -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'var/tmp/*'
   (cd "$iso/seonos/$arch" && sha512sum airootfs.sfs >airootfs.sha512)
   cp -L "$root/boot/$image_kernel" "$iso/boot/vmlinuz"
