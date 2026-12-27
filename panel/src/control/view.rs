@@ -13,7 +13,8 @@ use seon_ui::{
     alpha, button, cap, color, danger, field, gauge, glyph, mix, pages, palette, radius, reveal, rows, segmented_wide, slider, surface, swap, switch, touch, unroll, Kind, Look, Palette, Phase, Surface,
 };
 
-use super::{field_id, kept::{Kept, List}, plate::Plate, App, Asking, Control, Message, Page};
+use super::{field_id, kept::{Kept, List}, App, Asking, Control, Message, Page};
+use crate::plate::Plate;
 use crate::system::{battery::Battery, bluetooth, wifi, wifi::Link, System};
 
 type El<'a> = Element<'a, Message>;
@@ -32,7 +33,7 @@ pub fn view<'a>(control: &'a Control, system: &'a System, config: &'a Settings) 
         Page::Bluetooth => 2,
     };
     let content = pages(all.map(|p| p.padding(PADDING).width(Length::Fill).into()), current).slide(SLIDE);
-    Plate { content: content.into(), blur: config.blur }.into()
+    Plate { layer: super::LAYER, radius: seon_theme::control::RADIUS, content: content.into(), blur: config.blur }.into()
 }
 
 fn main<'a>(kept: &'a Kept, system: &'a System, config: &Settings) -> Column<'a, Message> {

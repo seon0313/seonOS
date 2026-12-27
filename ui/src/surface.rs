@@ -56,6 +56,8 @@ pub struct Surface<'a, M> {
     /// 누르면 보낼 메시지. 표면의 위치(화면 안 사각형)를 받아서 만든다
     on_press: Option<Box<dyn Fn(Rectangle) -> M + 'a>>,
     on: bool,
+    /// 고르는 항목이면: 지금 골라져 있나, 마우스가 그 위에서 움직이면 보낼 메시지
+    pick: Option<(bool, M)>,
     padding: Padding,
     width: Length,
     height: Length,
@@ -68,6 +70,7 @@ pub fn surface<'a, M>(content: impl Into<Element<'a, M>>, look: impl Fn(&Palette
         look: Box::new(look),
         on_press: None,
         on: false,
+        pick: None,
         padding: Padding::ZERO,
         width: Length::Shrink,
         height: Length::Shrink,
@@ -99,6 +102,12 @@ impl<'a, M> Surface<'a, M> {
     /// 선택됨/켜짐 (바뀌면 부드럽게 전환)
     pub fn selected(mut self, on: bool) -> Self {
         self.on = on;
+        self
+    }
+    /// 여럿 중 하나를 고르는 항목 (메뉴): 마우스가 아니라 `on` 을 따라 호버 모습이 된다.
+    /// 마우스가 위에서 움직이면 `hover` 를 보낸다 → 키보드와 마우스가 같은 하나를 고른다
+    pub fn pick(mut self, on: bool, hover: M) -> Self {
+        self.pick = Some((on, hover));
         self
     }
     pub fn padding(mut self, p: impl Into<Padding>) -> Self {
@@ -137,7 +146,7 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, R> for Surface<'a, M> {
 
     fn state(&self) -> tree::State {
         tree::State::new(State {
-            hover: Tween::new(false, motion::HOVER),
+            hover: Tween::new(self.pick.as_ref().is_some_and(|p| p.0), motion::HOVER),
             press: Tween::new(false, motion::HOVER),
             on: Tween::new(self.on, motion::TOGGLE),
             enabled: Tween::new(self.on_press.is_some(), motion::HOVER),
@@ -215,10 +224,15 @@ impl<'a, M: Clone + 'a> Widget<M, Theme, R> for Surface<'a, M> {
                 }
                 shell.capture_event();
             }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) if over => {
+                if let Some((false, hover)) = &self.pick {
+                    shell.publish(hover.clone());
+                }
+            }
             _ => {}
         }
 
-        state.hover.set(over, now);
+        state.hover.set(self.pick.as_ref().map_or(over, |p| p.0), now);
         state.press.set(state.pressed && over, now);
         state.on.set(self.on, now);
         state.enabled.set(self.on_press.is_some(), now);

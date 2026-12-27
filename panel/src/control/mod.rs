@@ -5,13 +5,11 @@
 //!
 //!   mod.rs   - 상태와 동작
 //!   view.rs  - 그리기 (첫 화면, Wi-Fi 목록, Bluetooth 목록)
-//!   plate.rs - 바탕 판
 //!   kept.rs  - 화면에서 사라지는 중인 것들 (없어진 네트워크, 접히는 비밀번호 칸, 빠진 장치)
 //!
 //! 바뀌는 것은 모두 움직인다 (seon-ui 의 pages, rows, reveal, swap, gauge). 닫혀 있거나 바뀌는 게 없으면 그리지 않는다.
 
 mod kept;
-mod plate;
 mod view;
 
 use iced::{widget, window, Element, Task};

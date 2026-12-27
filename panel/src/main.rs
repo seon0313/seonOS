@@ -1,32 +1,40 @@
 //! 상단 패널: 왼쪽 = 로고, 앱 이름, 앱 메뉴 / 오른쪽 = 상태 표시. 각 요소는 modules/ 의 모듈.
-//! 앱 메뉴를 누르면 dropdown.rs 가 그 아래에 메뉴를, 상태 알약을 누르면 control/ 이 제어센터를 띄운다.
+//! 로고(logo_menu.rs)나 앱 메뉴를 누르면 dropdown.rs 가 그 아래에 메뉴를, 상태 알약을 누르면 control/ 이 제어센터를 띄운다.
+//! 재시동·종료·로그아웃 전에는 ask.rs 가 확인 창을 띄운다.
 //! 실제 기기 상태(Wi-Fi, 배터리 …)는 system/ 이 읽는다.
 //!
 //! 바뀐 게 있을 때만 깨어난다: 설정 파일, 컴포지터, 기기 신호, 분이 바뀔 때.
 
+mod ask;
 mod control;
 mod dropdown;
+mod logo_menu;
 mod menus;
 mod modules;
+mod plate;
 mod popup;
 mod system;
 mod ui;
 
 use std::time::{Duration, Instant};
 
+use ask::{Ask, Question};
 use control::Control;
 use iced::futures::{channel::mpsc, stream, Stream, StreamExt};
 use iced::widget::{column, container, row, rule, Row, Space};
-use dropdown::Dropdown;
+use dropdown::{Dropdown, Entry, Owner};
 use iced::{keyboard, window, Alignment, Element, Event, Length, Subscription, Task, Theme};
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer};
 use iced_layershell::settings::{LayerShellSettings, Settings};
 use iced_layershell::to_layer_message;
+use logo_menu::Choice;
 use modules::Module;
-use seon_config::Settings as Config;
-use seon_ipc::{Focus, MenuAddress};
+use seon_anim::preset;
+use seon_apps::Picture;
+use seon_config::{program, Settings as Config};
+use seon_ipc::{Curtain, Focus, MenuAddress, Request};
 use seon_ui::Look;
-use system::System;
+use system::{session::{self, End, Trouble}, System};
 use ui::Fx;
 
 pub const HEIGHT: u32 = 32;
@@ -51,12 +59,34 @@ pub enum Message {
     MenuClicked(usize, f32),
     /// 펼칠 내용을 읽어옴
     MenuOpened(usize, f32, MenuAddress, Vec<menus::Entry>),
-    MenuActivate(menus::Action),
+    MenuActivate(MenuAddress, menus::Action),
+    /// 메뉴에서 고르는 줄이 바뀜 (마우스)
+    MenuPick(Option<usize>),
+    /// 메뉴의 줄을 누름
+    MenuChoose(usize),
+    /// 로고를 누름: (왼쪽 x)
+    LogoClicked(f32),
+    /// 로고 메뉴에서 고름
+    Choice(Choice),
+    /// 열려 있는 창들의 app_id
+    Windows(Vec<String>),
+    /// 확인 창을 띄울 준비가 됨: (물을 것, 열려 있는 앱)
+    Ask(Question, Vec<Picture>),
+    /// 묻는 사이에 열려 있는 앱이 바뀜
+    AskApps(Vec<Picture>),
+    /// 확인 창에 답함
+    Answer(bool),
+    /// 잠자기에서 깨어났거나, 재시동·종료를 못 함
+    Ended(End, Result<(), Trouble>),
+    /// 메뉴나 확인 창에서 누른 키
+    Key(window::Id, keyboard::key::Named),
     /// 상태 알약을 누름
     ControlToggle,
     Control(control::Message),
-    /// 메뉴나 제어센터가 포커스를 잃거나 Esc
+    /// 메뉴나 제어센터가 포커스를 잃음
     Dismiss(window::Id),
+    /// Esc: 메뉴와 제어센터는 닫고, 확인 창은 취소
+    Escape(window::Id),
     /// 메뉴나 제어센터가 다 사라짐
     PopupGone(window::Id),
 }
@@ -77,6 +107,11 @@ struct Panel {
     system: System,
     dropdown: Option<Dropdown>,
     control: Option<Control>,
+    ask: Option<Ask>,
+    /// 열려 있는 창들의 app_id
+    windows: Vec<String>,
+    /// 잠자기·재시동·종료·로그아웃으로 넘어가는 중
+    ending: bool,
 }
 
 impl Panel {
@@ -92,7 +127,7 @@ fn main() -> Result<(), iced_layershell::Error> {
         move || {
             let config = Config::load();
             seon_ui::motion::set_enabled(config.animations);
-            Panel { left: slots(modules::left()), status: slots(modules::status()), right: slots(modules::right()), config, system: System::default(), dropdown: None, control: None }
+            Panel { left: slots(modules::left()), status: slots(modules::status()), right: slots(modules::right()), config, system: System::default(), dropdown: None, control: None, ask: None, windows: vec![], ending: false }
         },
         || "seon-panel".into(),
         update,
@@ -125,17 +160,76 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
     let mut task = Task::none();
     match msg {
         // 펼쳐진 항목을 다시 누르면 닫기
-        Message::MenuClicked(i, _) if panel.dropdown.as_ref().is_some_and(|d| d.is_open() && d.index == i) => return close_menu(panel),
+        Message::MenuClicked(i, _) if panel.dropdown.as_ref().is_some_and(|d| d.is_open() && d.owner == Owner::App(i)) => return close_menu(panel),
         Message::MenuOpened(i, x, addr, entries) => {
-            // 다른 메뉴로 옮겨 갈 때는 사라지는 움직임 없이 바로 바꾼다
-            let old = panel.dropdown.take().map_or(Task::none(), Dropdown::remove);
-            let (dropdown, open) = Dropdown::open(i, x, addr, entries);
-            panel.dropdown = Some(dropdown);
-            return Task::batch([old, close_control(panel), open]);
+            let entries = entries.into_iter().map(|e| match e {
+                menus::Entry::Item(label, keys, action) => Entry::Item(label, keys, action.map(|a| Message::MenuActivate(addr.clone(), a).into())),
+                menus::Entry::Separator => Entry::Separator,
+            });
+            // 메뉴 글자가 항목 글자와 줄이 맞게 조금 왼쪽으로
+            return open_menu(panel, Owner::App(i), x - 6.0, entries.collect());
         }
-        Message::MenuActivate(action) => {
-            let run = panel.dropdown.as_ref().map_or(Task::none(), |d| d.activate(action));
-            return Task::batch([close_menu(panel), run]);
+        Message::MenuActivate(addr, action) => return Task::future(menus::activate(addr, action)).discard(),
+        Message::LogoClicked(x) => {
+            return match &mut panel.dropdown {
+                Some(d) if d.owner == Owner::Logo && d.is_open() => d.close(),
+                Some(d) if d.owner == Owner::Logo => {
+                    d.reopen();
+                    Task::none()
+                }
+                _ => open_menu(panel, Owner::Logo, x, logo_menu::items()),
+            };
+        }
+        Message::MenuPick(line) => {
+            if let Some(d) = &mut panel.dropdown {
+                d.pick(line);
+            }
+            return Task::none();
+        }
+        Message::MenuChoose(line) => return panel.dropdown.as_mut().map_or(Task::none(), |d| d.choose(line)),
+        Message::Key(id, key) => {
+            return match (&mut panel.dropdown, &mut panel.ask) {
+                (Some(d), _) if d.id() == id => d.key(key),
+                (_, Some(a)) if a.id() == id => a.key(key),
+                _ => Task::none(),
+            };
+        }
+        Message::Choice(choice) => return choose(panel, choice),
+        Message::Windows(windows) => {
+            panel.windows = windows;
+            if panel.ask.as_ref().is_some_and(Ask::is_open) {
+                return Task::perform(ask::pictures(panel.windows.clone(), panel.config.scale as f32), Message::AskApps);
+            }
+            return Task::none();
+        }
+        Message::Ask(question, apps) => return open_ask(panel, question, apps),
+        Message::AskApps(apps) => {
+            if let Some(a) = &mut panel.ask {
+                a.set_apps(apps);
+            }
+            return Task::none();
+        }
+        Message::Answer(yes) => {
+            let Some(ask) = &mut panel.ask else { return Task::none() };
+            let agreed = ask.agreed().filter(|_| yes);
+            let close = ask.close();
+            let wait = if seon_ui::motion::enabled() { preset::CLOSE.duration } else { Duration::ZERO };
+            return match agreed {
+                None | Some(Question::Failed(..)) => close,
+                Some(Question::LogOut) => {
+                    panel.ending = true;
+                    let leave = async move {
+                        tokio::time::sleep(wait).await;
+                        seon_ipc::client::send(Request::Curtain(Curtain::LogOut));
+                    };
+                    Task::batch([close, Task::future(leave).discard()])
+                }
+                Some(Question::End(end)) => Task::batch([close, finish(panel, end, wait)]),
+            };
+        }
+        Message::Ended(end, result) => {
+            panel.ending = false;
+            return result.map_or_else(|trouble| open_ask(panel, Question::Failed(end, trouble), vec![]), |_| Task::none());
         }
         Message::ControlToggle => {
             return match &mut panel.control {
@@ -158,7 +252,8 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
             // 알약의 아이콘도 바로 따라오게
             return Task::batch([task, notify(panel, &Message::Frame)]);
         }
-        Message::Dismiss(id) => {
+        Message::Escape(id) if panel.ask.as_ref().is_some_and(|a| a.id() == id) => return panel.ask.as_mut().unwrap().close(),
+        Message::Dismiss(id) | Message::Escape(id) => {
             return match (&panel.dropdown, &panel.control) {
                 (Some(d), _) if d.id() == id => close_menu(panel),
                 (_, Some(c)) if c.id() == id => close_control(panel),
@@ -171,6 +266,9 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
             }
             if panel.control.as_ref().is_some_and(|c| c.id() == id && c.is_gone()) {
                 return panel.control.take().unwrap().remove();
+            }
+            if panel.ask.as_ref().is_some_and(|a| a.id() == id && a.is_gone()) {
+                return panel.ask.take().unwrap().remove();
             }
             return Task::none();
         }
@@ -211,6 +309,71 @@ fn notify(panel: &mut Panel, msg: &Message) -> Task<Message> {
     Task::batch(tasks.collect::<Vec<_>>())
 }
 
+/// 메뉴를 펼친다. 다른 메뉴로 옮겨 갈 때는 사라지는 움직임 없이 바로 바꾼다
+fn open_menu(panel: &mut Panel, owner: Owner, left: f32, entries: Vec<Entry>) -> Task<Message> {
+    let old = panel.dropdown.take().map_or(Task::none(), Dropdown::remove);
+    let (dropdown, open) = Dropdown::open(owner, left, entries);
+    panel.dropdown = Some(dropdown);
+    Task::batch([old, close_control(panel), open])
+}
+
+/// 로고 메뉴에서 고른 뒤 메뉴가 사라지기 시작하고 나서 시작한다
+fn choose(panel: &mut Panel, choice: Choice) -> Task<Message> {
+    let wait = if seon_ui::motion::enabled() { preset::ms(90) } else { Duration::ZERO };
+    let settings = |command: &'static str| {
+        let open = async move {
+            tokio::time::sleep(wait).await;
+            if let Some(command) = program::first(&[command]) {
+                program::spawn(command);
+            }
+        };
+        Task::future(open).discard()
+    };
+    match choice {
+        Choice::About => settings("seon-settings about"),
+        Choice::Settings => settings("seon-settings"),
+        Choice::Sleep => finish(panel, End::Sleep, wait),
+        Choice::Ask(question) => prepare(panel, question, wait),
+    }
+}
+
+/// 확인 창을 띄울 준비. 다 되면 `Message::Ask`
+fn prepare(panel: &Panel, question: Question, wait: Duration) -> Task<Message> {
+    let ready = ask::prepare(question, panel.windows.clone(), panel.config.scale as f32, wait);
+    Task::perform(ready, |(question, apps)| Message::Ask(question, apps))
+}
+
+fn open_ask(panel: &mut Panel, question: Question, apps: Vec<Picture>) -> Task<Message> {
+    if panel.ending {
+        return Task::none();
+    }
+    match &mut panel.ask {
+        // 이미 묻고 있다
+        Some(a) if a.is_open() => Task::none(),
+        Some(a) => {
+            a.reopen(question, apps);
+            Task::none()
+        }
+        None => {
+            let (ask, open) = Ask::open(question, apps);
+            panel.ask = Some(ask);
+            Task::batch([close_menu(panel), close_control(panel), open])
+        }
+    }
+}
+
+/// 잠자기, 재시동, 종료. 결과는 `Message::Ended`
+fn finish(panel: &mut Panel, end: End, wait: Duration) -> Task<Message> {
+    if std::mem::replace(&mut panel.ending, true) {
+        return Task::none();
+    }
+    let run = async move {
+        tokio::time::sleep(wait).await;
+        session::run(end).await
+    };
+    Task::perform(run, move |result| Message::Ended(end, result))
+}
+
 fn close_menu(panel: &mut Panel) -> Task<Message> {
     panel.dropdown.as_mut().map_or(Task::none(), Dropdown::close)
 }
@@ -220,6 +383,9 @@ fn close_control(panel: &mut Panel) -> Task<Message> {
 }
 
 fn view(panel: &Panel, id: window::Id) -> Element<'_, Message, Theme> {
+    if let Some(a) = panel.ask.as_ref().filter(|a| a.id() == id) {
+        return a.view(panel.config.blur);
+    }
     match (&panel.dropdown, &panel.control) {
         (Some(d), _) if d.id() == id => d.view(),
         (_, Some(c)) if c.id() == id => c.view(&panel.system, &panel.config),
@@ -255,7 +421,7 @@ fn bar(panel: &Panel) -> Element<'_, Message, Theme> {
 fn side<'a>(panel: &Panel, slots: &'a [Slot]) -> Row<'a, Message> {
     let now = Instant::now();
     let animations = panel.config.animations;
-    let open_menu = panel.dropdown.as_ref().filter(|d| d.is_open()).map(|d| d.index);
+    let open_menu = panel.dropdown.as_ref().filter(|d| d.is_open()).map(|d| d.owner);
     let palette = seon_ui::palette(&seon_ui::theme(panel.config.mode));
     let fx = move |s: &Slot| Fx { changed: s.changed, now, enabled: animations, palette, open_menu };
     let items = slots.iter().filter_map(move |s| s.module.view(&fx(s)));
@@ -270,20 +436,27 @@ fn subscription(panel: &Panel) -> Subscription<Message> {
     Subscription::batch([
         Subscription::run(events),
         if animating { iced::time::every(Duration::from_millis(16)).map(|_| Message::Frame) } else { Subscription::none() },
-        iced::event::listen_with(dismiss),
+        iced::event::listen_with(keys),
     ])
 }
 
-/// 메뉴나 제어센터가 포커스를 잃거나 Esc 를 누르면 닫기
-fn dismiss(event: Event, _: iced::event::Status, id: window::Id) -> Option<Message> {
+/// 메뉴나 제어센터가 포커스를 잃거나 Esc 를 누르면 닫기. 메뉴와 확인 창은 키보드로도 고른다
+fn keys(event: Event, _: iced::event::Status, id: window::Id) -> Option<Message> {
+    use keyboard::key::Named;
     match event {
         Event::Window(window::Event::Unfocused) => Some(Message::Dismiss(id)),
-        Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(keyboard::key::Named::Escape), .. }) => Some(Message::Dismiss(id)),
+        Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(key), .. }) => match key {
+            Named::Escape => Some(Message::Escape(id)),
+            Named::ArrowUp | Named::ArrowDown | Named::ArrowLeft | Named::ArrowRight | Named::Home | Named::End | Named::Enter | Named::Space | Named::Tab => {
+                Some(Message::Key(id, key))
+            }
+            _ => None,
+        },
         _ => None,
     }
 }
 
-/// 바깥에서 오는 소식 전부: 설정 파일, 컴포지터(포커스), 기기, 시계
+/// 바깥에서 오는 소식 전부: 설정 파일, 컴포지터(포커스, 창 목록, 로그아웃 단축키), 기기, 시계
 fn events() -> impl Stream<Item = Message> {
     let (tx, rx) = mpsc::unbounded();
     let config = tx.clone();
@@ -294,6 +467,8 @@ fn events() -> impl Stream<Item = Message> {
         let test = std::env::var("SEON_TEST_FOCUS").ok().and_then(|l| Focus::from_line(&l.replace("\\t", "\t")));
         match event {
             seon_ipc::Event::Focus(focus) => tx.unbounded_send(Message::Focus(test.unwrap_or(focus))).is_ok(),
+            seon_ipc::Event::Windows(windows) => tx.unbounded_send(Message::Windows(windows)).is_ok(),
+            seon_ipc::Event::LogOut => tx.unbounded_send(Message::Choice(Choice::Ask(Question::LogOut))).is_ok(),
             _ => true,
         }
     });

@@ -5,6 +5,7 @@
 //!   battery.rs   - UPower (없으면 /sys/class/power_supply)
 //!   power.rs     - 전원 모드 (power-profiles-daemon)
 //!   levels.rs    - 화면 밝기 (logind), 소리 (PipeWire)
+//!   session.rs   - 잠자기, 재시동, 종료 (logind)
 //!
 //! D-Bus 기기는 `Service` 하나로 만들고 `serve` 가 돌린다: 신호가 오거나 명령을 처리하면 상태를 다시 읽고,
 //! 달라졌을 때만 화면에 알린다. 기기나 서비스가 없으면 `None` → 화면에서 숨기거나 흐리게 한다.
@@ -13,6 +14,7 @@ pub mod battery;
 pub mod bluetooth;
 pub mod levels;
 pub mod power;
+pub mod session;
 pub mod wifi;
 
 use std::collections::HashMap;

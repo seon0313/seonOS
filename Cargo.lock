@@ -3706,6 +3706,7 @@ dependencies = [
  "iced",
  "iced_layershell",
  "seon-anim",
+ "seon-apps",
  "seon-config",
  "seon-icons",
  "seon-ipc",

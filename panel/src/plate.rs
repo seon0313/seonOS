@@ -1,4 +1,4 @@
-//! 제어센터의 바탕 판. 내용 크기에 딱 맞고, 그릴 때마다 자기 자리를 컴포지터에 알린다 (블러, 그림자, 마우스를 받는 곳).
+//! 제어센터와 확인 창의 바탕 판. 내용 크기에 딱 맞고, 그릴 때마다 자기 자리를 컴포지터에 알린다 (블러, 그림자, 마우스를 받는 곳).
 //! 그래서 안의 내용이 접히고 펴지면 판과 블러가 같은 프레임에 따라온다.
 
 use std::time::Instant;
@@ -8,7 +8,6 @@ use iced::advanced::widget::{tree, Operation, Tree, Widget};
 use iced::advanced::{mouse, overlay, renderer, Clipboard, Renderer as _, Shell};
 use iced::{window, Background, Border, Element, Event, Length, Rectangle, Size, Theme, Vector};
 use seon_ipc::{client, Plate as Glass, Rect, Shade, Shape};
-use seon_theme::control::RADIUS;
 use seon_ui::color;
 use seon_ui::motion::{self, Tween};
 
@@ -16,6 +15,9 @@ type Renderer = iced::Renderer;
 
 pub struct Plate<'a, M> {
     pub content: Element<'a, M>,
+    /// 이 판이 있는 레이어 표면의 이름
+    pub layer: &'static str,
+    pub radius: f32,
     /// 뒤 블러가 켜져 있나 (꺼져 있으면 거의 불투명하게)
     pub blur: bool,
 }
@@ -75,11 +77,11 @@ impl<M> Widget<M, Theme, Renderer> for Plate<'_, M> {
     fn draw(&self, tree: &Tree, r: &mut Renderer, theme: &Theme, _: &renderer::Style, layout: Layout<'_>, cursor: mouse::Cursor, viewport: &Rectangle) {
         let b = layout.bounds();
         let rect = Rect::new(b.x, b.y, b.width, b.height);
-        client::set_shape(super::LAYER, Shape { input: vec![rect], plates: vec![Glass { rect, radius: RADIUS, shade: Shade::Float, lift: 0.0 }] });
+        client::set_shape(self.layer, Shape { input: vec![rect], plates: vec![Glass { rect, radius: self.radius, shade: Shade::Float, lift: 0.0 }] });
 
         let p = seon_ui::palette(theme);
         let material = p.material_solid.mix(p.material_strong, tree.state.downcast_ref::<Tween>().get(Instant::now()));
-        let border = Border { radius: RADIUS.into(), width: 1.0, color: seon_ui::edge(material, &p) };
+        let border = Border { radius: self.radius.into(), width: 1.0, color: seon_ui::edge(material, &p) };
         r.fill_quad(renderer::Quad { bounds: b, border, ..Default::default() }, Background::Color(color(material)));
         let style = renderer::Style { text_color: color(p.on_surface) };
         self.content.as_widget().draw(&tree.children[0], r, theme, &style, layout.children().next().unwrap(), cursor, viewport);

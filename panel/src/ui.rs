@@ -21,8 +21,8 @@ pub struct Fx {
     pub now: Instant,
     pub enabled: bool,
     pub palette: Palette,
-    /// 펼쳐진 앱 메뉴 (몇 번째 항목인지)
-    pub open_menu: Option<usize>,
+    /// 펼쳐진 메뉴
+    pub open_menu: Option<crate::dropdown::Owner>,
 }
 
 impl Fx {
@@ -66,6 +66,17 @@ pub fn pill<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Surface<'a, M> {
         Look::new(bg, color(p.on_surface)).radius(radius::FULL)
     })
     .padding([0, 10])
+    .height(ITEM)
+}
+
+/// 로고: 평소엔 바탕이 없고, 메뉴가 열려 있는 동안 진하다
+pub fn logo<'a, M: 'a>(content: impl Into<Element<'a, M>>, open: bool) -> Surface<'a, M> {
+    seon_ui::surface(content, |p, s| {
+        let bg = mix(over(Color::TRANSPARENT, p.hover, s.hover), color(p.active), s.on);
+        Look::new(over(bg, p.hover, s.press), color(p.on_surface)).radius(radius::FULL)
+    })
+    .selected(open)
+    .padding([0, 6])
     .height(ITEM)
 }
 

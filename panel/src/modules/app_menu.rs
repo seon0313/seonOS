@@ -6,7 +6,7 @@ use iced::{Element, Task};
 use seon_ipc::Focus;
 
 use super::Module;
-use crate::{menus, ui::{self, Fx}, Message};
+use crate::{dropdown::Owner, menus, ui::{self, Fx}, Message};
 
 #[derive(Debug, Default)]
 pub struct AppMenu {
@@ -42,7 +42,7 @@ impl Module for AppMenu {
             return None;
         }
         let items = self.items.iter().enumerate().map(|(n, i)| {
-            ui::pill(fx.text(n, &i.label)).selected(fx.open_menu == Some(n)).on_press_with(move |b| Message::MenuClicked(n, b.x)).into()
+            ui::pill(fx.text(n, &i.label)).selected(fx.open_menu == Some(Owner::App(n))).on_press_with(move |b| Message::MenuClicked(n, b.x)).into()
         });
         Some(row(items).into())
     }
