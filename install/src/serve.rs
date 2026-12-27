@@ -13,15 +13,23 @@ pub fn serve() -> Result<(), String> {
     // 화면에 보여 준 디스크. 설치할 때 그대로인지 본다
     let mut shown: Vec<Disk> = vec![];
     let mut fields: HashMap<String, String> = HashMap::new();
+    let mut told = false;
     for line in std::io::stdin().lock().lines() {
         let mut line = line.map_err(|e| e.to_string())?;
         let words: Vec<&str> = line.split('\t').collect();
         match words[..] {
             ["networks"] => {
-                for n in networks::list() {
+                let list = networks::list();
+                for n in &list {
                     say(&["network", &n.name, &n.level.to_string(), if n.locked { "1" } else { "0" }]);
                 }
                 say(&["networks-end"]);
+                // 랜선은 고르지 않아도 이미 이어져 있다. 나중에 무선을 고를 수 있으니 한 번만 말한다
+                let wired = list.first().is_some_and(|n| n.name == networks::WIRED);
+                if wired && !told {
+                    say(&["joined", networks::WIRED]);
+                }
+                told = wired;
             }
             ["join", name, password] => match networks::join(name, password) {
                 Ok(()) => say(&["joined", name]),

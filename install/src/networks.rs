@@ -16,7 +16,24 @@ pub struct Network {
 
 pub fn list() -> Vec<Network> {
     // 처음엔 아직 찾는 중일 수 있다
-    parse(&sh::read("nmcli", &["-t", "-f", "SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", "auto"]).unwrap_or_default())
+    let mut found = parse(&sh::read("nmcli", &["-t", "-f", "SIGNAL,SECURITY,SSID", "device", "wifi", "list", "--rescan", "auto"]).unwrap_or_default());
+    if wired() {
+        found.retain(|n| n.name != WIRED);
+        found.insert(0, Network { name: WIRED.into(), level: 3, locked: false });
+    }
+    found
+}
+
+/// 랜선으로 이어져 있을 때 목록 맨 위에 보이는 이름
+pub const WIRED: &str = "유선 연결";
+
+/// 랜선으로 이어져 있나
+pub fn wired() -> bool {
+    plugged(&sh::read("nmcli", &["-t", "-f", "TYPE,STATE", "device"]).unwrap_or_default())
+}
+
+fn plugged(text: &str) -> bool {
+    text.lines().any(|l| l.strip_prefix("ethernet:").is_some_and(|s| s.starts_with("connected")))
 }
 
 fn parse(text: &str) -> Vec<Network> {
@@ -39,6 +56,9 @@ fn parse(text: &str) -> Vec<Network> {
 
 /// 비밀번호를 명령줄에 적지 않으려고 NetworkManager 의 저장 형식으로 직접 적고(루트만 읽는다) 켜 달라고 한다
 pub fn join(name: &str, password: &str) -> Result<(), String> {
+    if name == WIRED && wired() {
+        return Ok(());
+    }
     let security = sh::read("nmcli", &["-g", "SSID,SECURITY", "device", "wifi", "list", "--rescan", "no"]).unwrap_or_default();
     // WPA3 만 되는 공유기. 둘 다 되면 WPA2 방식으로도 이어진다
     let escaped = name.replace('\\', "\\\\").replace(':', "\\:");
@@ -88,6 +108,12 @@ mod tests {
         let n = parse("80:WPA2:우리집\n30:WPA2:우리집\n60::카페\\: 1층\n90:WPA2:\n10:WPA3:멀리\n");
         let seen: Vec<_> = n.iter().map(|n| (n.name.as_str(), n.level, n.locked)).collect();
         assert_eq!(seen, [("우리집", 3, true), ("카페: 1층", 2, false), ("멀리", 0, true)]);
+    }
+
+    #[test]
+    fn cable() {
+        assert!(plugged("wifi:disconnected\nethernet:connected\nloopback:connected (externally)\n"));
+        assert!(!plugged("ethernet:unavailable\nloopback:connected (externally)\nethernet:connecting (getting IP configuration)\n"));
     }
 
     #[test]

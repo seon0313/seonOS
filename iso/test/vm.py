@@ -27,17 +27,18 @@ class VM:
             if os.path.exists(self.path(f)):
                 os.unlink(self.path(f))
         kvm = os.access("/dev/kvm", os.W_OK) and os.uname().machine == arch
-        cmd = [f"qemu-system-{arch}", "-m", str(memory), "-smp", "4", "-display", "none", "-no-reboot",
+        cmd = [f"qemu-system-{arch}", "-m", str(memory), "-smp", "4", "-display", "sdl,gl=on" if display == "gl" else "none", "-no-reboot",
                "-accel", "kvm" if kvm else "tcg,thread=multi", "-cpu", "host" if kvm else "max" if arch == "x86_64" else "cortex-a72",
                "-qmp", f"unix:{self.path('qmp')},server,nowait",
                "-chardev", f"socket,id=s0,path={self.path('serial')},server=on,wait=off,logfile={self.path('serial.log')}", "-serial", "chardev:s0",
                "-device", "virtio-rng-pci", "-device", "qemu-xhci", "-device", "usb-kbd", "-device", "usb-tablet",
                "-nic", "user,model=virtio-net-pci"]
         if arch == "aarch64":
-            cmd += ["-machine", "virt,gic-version=3", "-device", "virtio-gpu-pci,xres=1280,yres=800"]
+            cmd += ["-machine", "virt,gic-version=3", "-device", f"virtio-gpu{'-gl' if display == 'gl' else ''}-pci,xres=1280,yres=800"]
             code, template, tty = "/usr/share/AAVMF/AAVMF_CODE.no-secboot.fd", "/usr/share/AAVMF/AAVMF_VARS.fd", "ttyAMA0"
         else:
-            cmd += ["-machine", "q35"] + {"virtio": ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"], "std": ["-vga", "std"]}[display]
+            cmd += ["-machine", "q35"] + {"virtio": ["-vga", "none", "-device", "virtio-vga,xres=1280,yres=800"], "std": ["-vga", "std"],
+                                         "gl": ["-vga", "none", "-device", "virtio-vga-gl,xres=1280,yres=800"]}[display]
             code, template, tty = "/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd", "ttyS0"
         if firmware == "uefi":
             self.vars = vars_file or self.path("vars.fd")
@@ -55,7 +56,16 @@ class VM:
             else:
                 cmd += ["-drive", f"if=none,id=iso,format=raw,media=cdrom,readonly=on,file={iso}", "-device", "virtio-scsi-pci", "-device", "scsi-cd,drive=iso,bootindex=1"]
         self.log = open(self.path("qemu.log"), "w")
-        self.process = subprocess.Popen(cmd, stdout=self.log, stderr=self.log)
+        env = dict(os.environ)
+        self.screen = None
+        if display == "gl":
+            # 게스트의 그림을 바깥 GL 이 그린다. 실제 그래픽 카드의 길과 비슷하고, TCG 안에서 그리는 것보다 훨씬 빠르다
+            r, w = os.pipe()
+            self.screen = subprocess.Popen(["Xvfb", "-displayfd", str(w), "-screen", "0", "1920x1120x24", "-nolisten", "tcp"], pass_fds=[w], stdout=self.log, stderr=self.log)
+            os.close(w)
+            env["DISPLAY"] = ":" + os.fdopen(r).readline().strip()
+            self.display = env["DISPLAY"]
+        self.process = subprocess.Popen(cmd, stdout=self.log, stderr=self.log, env=env)
         self.began = time.time()
         self.qmp = self._connect("qmp").makefile("rw")
         self.qmp.readline()
@@ -87,6 +97,9 @@ class VM:
 
     def shot(self, name):
         path = os.path.join(self.work, name + ".png")
+        if self.screen:
+            subprocess.run(["import", "-display", self.display, "-window", "root", "-crop", "1280x800+640+320", "+repage", path], check=True)
+            return path
         self.ask("screendump", filename=path, format="png")
         time.sleep(0.5)
         return path
@@ -250,7 +263,7 @@ def main():
     p.add_argument("iso")
     p.add_argument("--case", choices=["empty", "beside", "fail", "look"], default="empty")
     p.add_argument("--firmware", choices=["uefi", "bios"], default="uefi")
-    p.add_argument("--display", choices=["virtio", "std"], default="virtio")
+    p.add_argument("--display", choices=["virtio", "std", "gl"], default="virtio")
     p.add_argument("--usb", action="store_true", help="CD 대신 USB 저장 장치로")
     p.add_argument("--work", default="/tmp/seonos-vm")
     a = p.parse_args()
