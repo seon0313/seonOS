@@ -108,6 +108,10 @@ impl Seon {
     }
 
     pub fn set_keyboard_focus(&mut self, surface: Option<WlSurface>, serial: Serial) {
+        // 확인 창에 답할 때까지 키보드는 그 창의 것 (그 사이 새 창이 열려도)
+        if self.ask().is_some_and(|a| surface.as_ref() != Some(a.wl_surface())) {
+            return;
+        }
         let keyboard = self.seat.get_keyboard().unwrap();
         if keyboard.current_focus() != surface {
             self.finish_composing();

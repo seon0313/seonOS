@@ -41,6 +41,9 @@ pub struct Palette {
     /// 입력 칸 안의 흐린 글자 (on_surface_variant 보다 조금 또렷)
     pub hint: Rgba,
 
+    /// 확인 창 뒤를 어둡게
+    pub scrim: Rgba,
+
     /// 창 그림자 (큰 것 + 가까운 것) / 떠 있는 것(메뉴, 제어센터) / 독 / 이름표
     pub shadow_window: [Shadow; 2],
     pub shadow_float: Shadow,
@@ -91,6 +94,7 @@ impl Palette {
             active: a.active.mix(b.active, t),
             picked: a.picked.mix(b.picked, t),
             hint: a.hint.mix(b.hint, t),
+            scrim: a.scrim.mix(b.scrim, t),
             shadow_window: [a.shadow_window[0].mix(b.shadow_window[0], t), a.shadow_window[1].mix(b.shadow_window[1], t)],
             shadow_float: a.shadow_float.mix(b.shadow_float, t),
             shadow_dock: a.shadow_dock.mix(b.shadow_dock, t),
@@ -125,6 +129,7 @@ impl Palette {
             active: self.active.faded(k),
             picked: self.picked.faded(k),
             hint: self.hint.faded(k),
+            scrim: self.scrim.faded(k),
             ..*self
         }
     }
@@ -159,6 +164,7 @@ pub const DARK: Palette = Palette {
     active: Rgba(0xe4, 0xe2, 0xea, 0.2),
     picked: Rgba(0xe4, 0xe2, 0xea, 0.16),
     hint: hex(0xb9bac5),
+    scrim: Rgba(0, 0, 0, 0.32),
     shadow_window: [Shadow { y: 24.0, blur: 60.0, color: Rgba(0, 0, 0, 0.45) }, Shadow { y: 2.0, blur: 8.0, color: Rgba(0, 0, 0, 0.3) }],
     shadow_float: Shadow { y: 12.0, blur: 32.0, color: Rgba(0, 0, 0, 0.35) },
     shadow_dock: Shadow { y: 4.0, blur: 16.0, color: Rgba(0, 0, 0, 0.22) },
@@ -190,6 +196,7 @@ pub const LIGHT: Palette = Palette {
     active: Rgba(27, 27, 33, 0.15),
     picked: Rgba(27, 27, 33, 0.11),
     hint: hex(0x4d4e59),
+    scrim: Rgba(20, 22, 40, 0.2),
     shadow_window: [Shadow { y: 24.0, blur: 60.0, color: Rgba(30, 30, 60, 0.22) }, Shadow { y: 2.0, blur: 8.0, color: Rgba(30, 30, 60, 0.12) }],
     shadow_float: Shadow { y: 12.0, blur: 32.0, color: Rgba(30, 30, 60, 0.18) },
     shadow_dock: Shadow { y: 4.0, blur: 16.0, color: Rgba(30, 30, 60, 0.14) },

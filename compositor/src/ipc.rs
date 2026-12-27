@@ -1,14 +1,14 @@
 //! 셸 UI(패널, 독)와 주고받는 유닉스 소켓 서버. 형식은 seon-ipc 크레이트.
 //!
-//!   보내기: 포커스된 앱, 열려 있는 창 목록, 런처가 열리고 닫힘
-//!   받기:   앱 메뉴를 패널이 띄우는지, 레이어 안 재질 판의 모양, 레이어 숨기기/다시 보이기, 런처 열기/닫기, 복사
+//!   보내기: 포커스된 앱, 열려 있는 창 목록, 런처가 열리고 닫힘, 로그아웃할지 물어 달라
+//!   받기:   앱 메뉴를 패널이 띄우는지, 레이어 안 재질 판의 모양, 레이어 숨기기/다시 보이기, 런처 열기/닫기, 복사, 끝나는 화면
 
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::Mutex;
 
-use seon_ipc::{Focus, MenuAddress, Request};
+use seon_ipc::{Curtain, Focus, MenuAddress, Request};
 use smithay::{
     reexports::{
         calloop::{generic::Generic, EventLoop, Interest, Mode, PostAction},
@@ -122,11 +122,26 @@ impl Seon {
                 Request::Show(layer) => self.set_layer_hidden(&layer, false),
                 Request::Launcher(open) => self.set_launcher(open),
                 Request::Copy(text) => self.copy(text),
+                Request::Curtain(curtain) => self.set_curtain(curtain),
             }
         }
         if menu_shown != self.ipc.menu_shown() {
             self.update_gtk_capabilities();
+            // 되돌려 줄 패널이 없어졌는데 검은 화면에 갇히지 않게
+            if !self.ipc.menu_shown() && self.curtain != Curtain::LogOut {
+                self.set_curtain(Curtain::None);
+            }
         }
+    }
+
+    /// 로그아웃할지 묻는 창을 띄운다 (패널). 물어 줄 패널이 없으면 바로 끝낸다
+    pub fn ask_log_out(&mut self) {
+        if !self.ipc.menu_shown() {
+            self.set_curtain(Curtain::LogOut);
+            return;
+        }
+        self.set_launcher(false);
+        self.ipc.broadcast(&format!("{}\n", seon_ipc::LOG_OUT));
     }
 
     /// 키보드 포커스가 바뀌었거나 앱 메뉴 주소가 바뀌면 호출.
@@ -148,15 +163,21 @@ impl Seon {
         self.ipc.broadcast(&line);
     }
 
-    /// 창이 열리거나 닫히면 호출 (독의 실행 점)
+    /// 창이 열리거나 닫히면 호출 (독의 실행 점, 확인 창의 앱 목록)
     pub fn broadcast_windows(&mut self) {
         let windows = self.space.elements().chain(self.minimized.iter().map(|(w, _)| w));
-        let ids: Vec<String> = windows.filter_map(|w| Some(focus_info(w.toplevel()?.wl_surface()).app_id)).filter(|id| !id.is_empty()).collect();
+        let ids: Vec<String> = windows.filter_map(|w| Some(window_id(focus_info(w.toplevel()?.wl_surface())))).collect();
         if ids != self.ipc.windows {
             self.ipc.broadcast(&seon_ipc::windows_line(&ids));
             self.ipc.windows = ids;
         }
     }
+}
+
+/// app_id. 알려 주지 않는 앱은 창 제목으로라도 (열린 앱을 셀 때 빠지지 않게)
+fn window_id(f: Focus) -> String {
+    let id = [f.app_id, f.title].into_iter().map(|s| s.replace(['\t', '\n'], " ")).find(|s| !s.trim().is_empty());
+    id.unwrap_or_else(|| "?".into())
 }
 
 fn focus_info(surface: &WlSurface) -> Focus {

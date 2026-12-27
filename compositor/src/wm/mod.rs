@@ -6,9 +6,16 @@ mod move_grab;
 pub use actions::is_maximized;
 pub use move_grab::MoveSurfaceGrab;
 
+use std::time::Duration;
+
+use seon_anim::preset;
+use seon_ipc::Curtain;
 use smithay::{
     desktop::{layer_map_for_output, LayerMap, LayerSurface, Window, WindowSurfaceType},
-    reexports::wayland_server::protocol::wl_surface::WlSurface,
+    reexports::{
+        calloop::timer::{TimeoutAction, Timer},
+        wayland_server::protocol::wl_surface::WlSurface,
+    },
     utils::{Logical, Point, Serial, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
@@ -17,6 +24,8 @@ use crate::{decorations, render::plate::fade, Seon};
 
 /// 바깥을 누르면 닫히는 레이어
 const POPUPS: &[&str] = &["seon-menu", "seon-control"];
+/// 확인 창 (재시동, 종료, 로그아웃). 답할 때까지 다른 것은 모두 반응하지 않는다
+pub const ASK: &str = "seon-ask";
 
 impl Seon {
     /// 새 창이 열렸을 때 위치 결정 (지금은 계단식 배치)
@@ -128,8 +137,40 @@ impl Seon {
         self.redraw();
     }
 
+    /// 떠 있는 확인 창 (닫히는 중이면 None)
+    pub fn ask(&self) -> Option<LayerSurface> {
+        let map = layer_map_for_output(self.space.outputs().next()?);
+        let ask = map.layers().find(|l| l.namespace() == ASK && !fade(l).borrow().hidden).cloned();
+        ask
+    }
+
+    /// 끝나는 화면으로 넘어가거나 되돌아온다. 로그아웃은 다 넘어가면 컴포지터가 끝난다
+    pub fn set_curtain(&mut self, curtain: Curtain) {
+        // 끝나는 중에는 되돌리지 않는다
+        if self.curtain == curtain || self.curtain == Curtain::LogOut {
+            return;
+        }
+        self.curtain = curtain;
+        self.set_launcher(false);
+        if curtain == Curtain::LogOut {
+            let wait = if self.settings.animations { preset::CURTAIN } else { Duration::ZERO };
+            let timer = Timer::from_duration(wait);
+            let stop = |_, _: &mut (), state: &mut Seon| {
+                state.loop_signal.stop();
+                TimeoutAction::Drop
+            };
+            if self.loop_handle.insert_source(timer, stop).is_err() {
+                self.loop_signal.stop();
+            }
+        }
+        self.redraw();
+    }
+
     /// 열려 있는 메뉴나 제어센터, 런처 (바깥을 누르면 닫히는 레이어)
     fn popup(&self) -> Option<LayerSurface> {
+        if let Some(ask) = self.ask() {
+            return Some(ask);
+        }
         if self.launcher {
             return self.dock();
         }
@@ -138,16 +179,21 @@ impl Seon {
         popup
     }
 
-    /// 메뉴·제어센터·런처가 열려 있고, 좌표가 그 밖인가 (상단바는 예외: 다른 메뉴로 바로 옮겨 갈 수 있게)
+    /// 메뉴·제어센터·런처가 열려 있고, 좌표가 그 밖인가 (상단바는 예외: 다른 메뉴로 바로 옮겨 갈 수 있게. 확인 창이 떠 있으면 상단바도 막는다)
     pub fn covered_by_popup(&self, pos: Point<f64, Logical>) -> bool {
         let Some(popup) = self.popup() else { return false };
         let map = layer_map_for_output(self.space.outputs().next().unwrap());
         let hit = [Layer::Overlay, Layer::Top].into_iter().find_map(|l| self.layer_at(&map, l, pos));
-        !hit.is_some_and(|l| *l == popup || l.namespace() == "seon-panel")
+        let bar = popup.namespace() != ASK;
+        !hit.is_some_and(|l| *l == popup || bar && l.namespace() == "seon-panel")
     }
 
     /// 키보드 포커스를 창으로 돌려준다 → 메뉴·제어센터는 포커스를 잃으면 스스로 닫는다
     pub fn dismiss_popup(&mut self) {
+        // 확인 창은 답을 해야 닫힌다
+        if self.ask().is_some() {
+            return;
+        }
         if self.launcher {
             return self.set_launcher(false);
         }

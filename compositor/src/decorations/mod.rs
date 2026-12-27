@@ -5,7 +5,7 @@
 //!   draw.rs - 타이틀바 SVG → 텍스처 (창마다 캐시)
 
 mod draw;
-pub use draw::titlebar;
+pub use draw::{raster, titlebar};
 
 use seon_config::ButtonSide;
 use smithay::{

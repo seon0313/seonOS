@@ -156,7 +156,7 @@ fn fonts() -> Arc<usvg::fontdb::Database> {
     .clone()
 }
 
-fn raster(svg: &str, w: u32, h: u32) -> Option<MemoryRenderBuffer> {
+pub fn raster(svg: &str, w: u32, h: u32) -> Option<MemoryRenderBuffer> {
     let opt = usvg::Options { fontdb: fonts(), ..Default::default() };
     let tree = usvg::Tree::from_str(svg, &opt).ok()?;
     let mut pixmap = tiny_skia::Pixmap::new(w, h)?;

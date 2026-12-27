@@ -55,6 +55,8 @@ pub struct Seon {
     pub cursor: crate::cursor::Cursor,
     /// 런처가 열려 있나 (독이 그린다. 키보드와 바깥 클릭은 wm/ 이 맡는다)
     pub launcher: bool,
+    /// 끝나는 화면 (잠자기, 종료, 로그아웃)
+    pub curtain: seon_ipc::Curtain,
     /// 메뉴 바깥을 눌러 닫은 클릭: 뗄 때도 앱에 전달하지 않는다
     pub swallow_release: bool,
     /// 마우스가 컴포지터 창 밖에 있나
@@ -117,6 +119,7 @@ impl Seon {
             relay: Default::default(),
             cursor: Default::default(),
             launcher: false,
+            curtain: Default::default(),
             swallow_release: false,
             pointer_outside: false,
             gtk_shells: vec![],

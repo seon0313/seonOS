@@ -59,6 +59,8 @@ pub mod color {
     pub const CLOSE: Rgba = Rgba(0xff, 0x5f, 0x57, 1.0);
     pub const MINIMIZE: Rgba = Rgba(0xfe, 0xbc, 0x2e, 1.0);
     pub const MAXIMIZE: Rgba = Rgba(0x28, 0xc8, 0x40, 1.0);
+    /// 키보드로 고른 단추의 테두리
+    pub const FOCUS: Rgba = Rgba(0x84, 0x94, 0xea, 1.0);
     /// 호버·누름 막 (제어센터, 상단바). 투명도는 상태에 따라 0.16 / 0.26
     pub const TOUCH: Rgba = Rgba(140, 145, 175, 1.0);
 }
@@ -112,6 +114,19 @@ pub mod dock {
     /// 커서 아래 아이콘이 커지는 정도와, 옆 아이콘까지 영향을 주는 거리
     pub const MAGNIFY: f32 = 0.45;
     pub const REACH: f32 = 140.0;
+}
+
+/// 확인 창 (재시동, 시스템 종료, 로그아웃)
+pub mod dialog {
+    pub const WIDTH: f32 = 340.0;
+    pub const PADDING: f32 = 24.0;
+    pub const RADIUS: f32 = 24.0;
+    pub const ICON: f32 = 40.0;
+    pub const ICON_GAP: f32 = 10.0;
+    pub const BUTTON: f32 = 142.0;
+    pub const BUTTON_GAP: f32 = 8.0;
+    /// 화면 한가운데보다 이만큼 위
+    pub const LIFT: f32 = 20.0;
 }
 
 /// 런처: 독이 위로 자란 모습

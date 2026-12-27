@@ -2,7 +2,7 @@
 //!
 //! - 독·제어센터처럼 표면보다 판이 작은 레이어는 앱이 IPC 로 모양을 알려준다 (seon-ipc `Shape`)
 //! - 나머지(상단바, 앱 메뉴)는 표면 전체가 판 하나 (`whole`)
-//! - 메뉴와 제어센터는 나타날 때 페이드하며 살짝 내려오고, 숨길 때 거꾸로 (`Fade`). 도중에 뒤집어도 이어진다
+//! - 메뉴와 제어센터는 나타날 때 페이드하며 살짝 내려오고(확인 창은 올라오고), 숨길 때 거꾸로 (`Fade`). 도중에 뒤집어도 이어진다
 
 use std::cell::RefCell;
 use std::time::Instant;
@@ -77,9 +77,11 @@ pub struct Look {
 }
 
 /// 나타나고 사라질 때 애니메이션하는 레이어
-const FADES: &[&str] = &["seon-menu", "seon-control"];
+const FADES: &[&str] = &["seon-menu", "seon-control", crate::wm::ASK];
 /// 나타날 때 이만큼 위에서 내려온다
 const SLIDE: f32 = 6.0;
+/// 확인 창은 이만큼 아래에서 올라온다
+const RISE: f32 = 10.0;
 
 #[derive(Default)]
 pub struct Fade {
@@ -116,11 +118,12 @@ pub fn look(state: &Seon, layer: &LayerSurface, now: Instant) -> Look {
     let alpha = anim.value(now) as f32;
     // 판과 표면이 어긋나지 않게 화면 픽셀에 맞춘다
     let scale = state.scale() as f32;
-    let offset = (-SLIDE * (1.0 - alpha) * scale).round() / scale;
+    let from = if layer.namespace() == crate::wm::ASK { RISE } else { -SLIDE };
+    let offset = (from * (1.0 - alpha) * scale).round() / scale;
     Look { alpha, offset, moving: !anim.is_done(now) }
 }
 
 /// 앱이 그림을 냈나 (레이어가 생기고 첫 프레임이 오기 전엔 false)
-fn has_content(layer: &LayerSurface) -> bool {
+pub fn has_content(layer: &LayerSurface) -> bool {
     with_renderer_surface_state(layer.wl_surface(), |s| s.buffer().is_some()).unwrap_or(false)
 }

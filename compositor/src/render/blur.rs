@@ -18,6 +18,8 @@ use smithay::{
     utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
+use seon_theme::Rgba;
+
 use super::{plate::Plate, Elem};
 
 /// 장면을 몇 분의 1 크기로 그릴지
@@ -42,6 +44,7 @@ impl Blur {
             vec2("size"),
             UniformName::new("rect", UniformType::_4f),
             UniformName::new("radius", UniformType::_1f),
+            UniformName::new("dim", UniformType::_4f),
         ];
         let plate = renderer.compile_custom_texture_shader(include_str!("plate.frag"), &uniforms).expect("plate shader");
         Self { gauss, plate, textures: None }
@@ -79,8 +82,8 @@ impl Blur {
         }
     }
 
-    /// 판 뒤에 깔 흐린 조각. strength = 블러를 켜고 끄는 동안의 진하기
-    pub fn patch(&self, renderer: &GlesRenderer, output: &Output, plate: &Plate, strength: f32) -> Option<TextureShaderElement> {
+    /// 판 뒤에 깔 흐린 조각. strength = 블러를 켜고 끄는 동안의 진하기, dim = 판과 장면 사이의 막 (확인 창)
+    pub fn patch(&self, renderer: &GlesRenderer, output: &Output, plate: &Plate, strength: f32, dim: Rgba) -> Option<TextureShaderElement> {
         let texture = self.textures.as_ref()?[0].clone();
         let scale = output.current_scale().fractional_scale();
         let bounds = plate.bounds(0.0);
@@ -97,6 +100,7 @@ impl Blur {
             Uniform::new("size", (bounds.size.w as f32 * s, bounds.size.h as f32 * s)),
             Uniform::new("rect", ((r.x - bounds.loc.x as f32) * s, (r.y - bounds.loc.y as f32) * s, r.w * s, r.h * s)),
             Uniform::new("radius", plate.radius * s),
+            Uniform::new("dim", (dim.0 as f32 / 255.0, dim.1 as f32 / 255.0, dim.2 as f32 / 255.0, dim.3)),
         ];
         let inner = TextureRenderElement::from_static_texture(
             Id::new(),

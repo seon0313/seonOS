@@ -16,12 +16,14 @@ uniform vec4 area;     // 이 조각의 텍스처 좌표 (x, y, w, h)
 uniform vec2 size;     // 이 조각의 화면 픽셀 크기
 uniform vec4 rect;     // 판 (x, y, w, h), 조각 안 화면 픽셀
 uniform float radius;  // 화면 픽셀
+uniform vec4 dim;      // 장면 위에 덮인 막 (확인 창 뒤)
 
 // CSS backdrop-filter: saturate(1.7)
 const float S = 1.7;
 
 void main() {
     vec3 c = texture2D(tex, clamp(v_coords, texel * 0.5, 1.0 - texel * 0.5)).rgb;
+    c = mix(c, dim.rgb, dim.a);
     float gray = dot(c, vec3(0.213, 0.715, 0.072));
     c = clamp(mix(vec3(gray), c, S), 0.0, 1.0);
 

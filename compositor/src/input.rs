@@ -1,3 +1,4 @@
+use seon_ipc::Curtain;
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
@@ -32,6 +33,10 @@ impl Seon {
                 self.pointer_moved(pos, event.time_msec());
             }
             InputEvent::PointerButton { event } => {
+                if self.curtain != Curtain::None {
+                    self.wake(event.state() == ButtonState::Pressed);
+                    return;
+                }
                 // 나간 줄 알았는데 아직 안에 있었다
                 if self.pointer_outside {
                     let pos = self.seat.get_pointer().unwrap().current_location();
@@ -82,9 +87,16 @@ impl Seon {
         }
     }
 
+    /// 끝나는 화면은 아무것도 받지 않는다. 잠자기만 누르면 되돌아온다
+    fn wake(&mut self, pressed: bool) {
+        if pressed && self.curtain == Curtain::Sleep {
+            self.set_curtain(Curtain::None);
+        }
+    }
+
     fn under_pointer(&self, pos: Point<f64, Logical>) -> Under {
         // 메뉴나 제어센터가 열려 있으면 그 아래 것들은 반응하지 않는다
-        if self.covered_by_popup(pos) {
+        if self.curtain != Curtain::None || self.covered_by_popup(pos) {
             return (None, None);
         }
         let hover = self.titlebar_at(pos);
@@ -143,6 +155,8 @@ impl Seon {
     fn on_key<I: InputBackend>(&mut self, event: I::KeyboardKeyEvent) {
         let keyboard = self.seat.get_keyboard().unwrap();
         let pressed = event.state() == KeyState::Pressed;
+        let (covered, asking) = (self.curtain != Curtain::None, self.ask().is_some());
+        self.wake(pressed);
 
         // 단축키면 가로채고(Intercept), 아니면 포커스된 앱으로 전달(Forward)
         let action = keyboard.input(
@@ -152,6 +166,9 @@ impl Seon {
             SERIAL_COUNTER.next_serial(),
             event.time_msec(),
             |_, mods, key| match keybinds::lookup(mods, key.modified_sym()) {
+                // 바로 끝내기는 언제나 듣는다
+                Some(action) if (covered || asking) && !matches!(action, Action::Quit) => FilterResult::Intercept(None),
+                None if covered => FilterResult::Intercept(None),
                 Some(action) if pressed => FilterResult::Intercept(Some(action)),
                 Some(_) => FilterResult::Intercept(None),
                 None => FilterResult::Forward,
@@ -177,6 +194,7 @@ impl Seon {
                 }
             }
             Some(Action::Restore) => self.restore_minimized(),
+            Some(Action::LogOut) => self.ask_log_out(),
             Some(Action::Quit) => self.loop_signal.stop(),
             None => {}
         }

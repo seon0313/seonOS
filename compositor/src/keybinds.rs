@@ -13,6 +13,9 @@ pub enum Action {
     Minimize,
     Maximize,
     Restore,
+    /// 로그아웃할지 묻는다
+    LogOut,
+    /// 묻지 않고 바로 끝낸다. 셸이 멈춰도 빠져나올 수 있게 컴포지터가 혼자 한다
     Quit,
 }
 
@@ -28,7 +31,8 @@ pub fn lookup(mods: &ModifiersState, sym: Keysym) -> Option<Action> {
         Keysym::m => Some(Action::Minimize),
         Keysym::M => Some(Action::Restore), // Super+Shift+M
         Keysym::Up => Some(Action::Maximize),
-        Keysym::Escape => Some(Action::Quit),
+        Keysym::Escape if mods.shift => Some(Action::Quit),
+        Keysym::Escape => Some(Action::LogOut),
         _ => None,
     }
 }
