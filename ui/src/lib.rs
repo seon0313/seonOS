@@ -16,6 +16,7 @@
 //! | 드나들고 순서가 바뀌는 목록 | rows.rs | |
 //! | 화면 넘기기 | pages.rs | |
 //! | 글자 단계 | text.rs | Display ~ Caption |
+//! | 기다림 고리 | spinner.rs | |
 //! | SVG 아이콘 (반투명 선이 정확한) | icon.rs | |
 //!
 //! 앱은 `.theme(|_| seon_ui::theme(mode))` 만 주면 부품들이 알아서 그 모드의 색을 쓴다.
@@ -33,6 +34,7 @@ pub mod reveal;
 pub mod rows;
 pub mod segmented;
 pub mod slider;
+pub mod spinner;
 pub mod surface;
 pub mod swap;
 pub mod switch;
@@ -50,6 +52,7 @@ pub use reveal::{reveal, unroll};
 pub use rows::rows;
 pub use segmented::{segmented, segmented_wide};
 pub use slider::slider;
+pub use spinner::spinner;
 pub use surface::{surface, Look, Phase, Surface};
 pub use swap::swap;
 pub use switch::switch;

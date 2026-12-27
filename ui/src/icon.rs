@@ -65,6 +65,13 @@ pub fn gauge<'a, M: 'a>(value: f32, source: impl Fn(f32) -> String + 'a, w: f32,
     Element::new(Gauge { value, source, size: Size::new(w, h) })
 }
 
+/// 흰 잉크의 SVG 를 이 색으로
+pub(crate) fn paint(source: &str, r: &mut iced::Renderer, ink: Color, at: Rectangle, viewport: &Rectangle) {
+    let byte = |v: f32| (v * 255.0).round() as u8;
+    let source = source.replace("255,255,255", &format!("{},{},{}", byte(ink.r), byte(ink.g), byte(ink.b)));
+    r.draw_image(Picture::new(cached(&source, at.width, at.height)).opacity(ink.a), at, *viewport);
+}
+
 struct Gauge<F> {
     value: f32,
     source: F,
@@ -109,11 +116,7 @@ impl<M, F: Fn(f32) -> String> Widget<M, Theme, iced::Renderer> for Gauge<F> {
     }
 
     fn draw(&self, tree: &Tree, r: &mut iced::Renderer, _: &Theme, style: &renderer::Style, layout: Layout<'_>, _: mouse::Cursor, viewport: &Rectangle) {
-        let Color { r: red, g, b, a } = style.text_color;
-        let byte = |v: f32| (v * 255.0).round() as u8;
         let source = (self.source)(tree.state.downcast_ref::<Eased>().get(Instant::now()));
-        let source = source.replace("255,255,255", &format!("{},{},{}", byte(red), byte(g), byte(b)));
-        let handle = cached(&source, self.size.width, self.size.height);
-        r.draw_image(Picture::new(handle).opacity(a), layout.bounds(), *viewport);
+        paint(&source, r, style.text_color, layout.bounds(), viewport);
     }
 }

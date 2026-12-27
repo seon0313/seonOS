@@ -27,5 +27,5 @@ pub const MOVE: Preset = Preset { duration: ms(260), curve: Curve::Standard };
 pub const EMPHASIZED: Preset = Preset { duration: ms(380), curve: Curve::Emphasized };
 /// 화면 전체의 분위기가 바뀜 (배경 그림, 색 모드). 배경과 부품이 함께 넘어가도록 모두 이것을 쓴다
 pub const SCENE: Preset = Preset { duration: ms(420), curve: Curve::Standard };
-/// 끝나는 화면(재시동, 종료, 로그아웃)이 다 넘어가고 잠깐 머무는 데까지. 이만큼 기다렸다가 정말 끝낸다
+/// 끝나는 화면(재시동, 종료)이 다 넘어가고 잠깐 머무는 데까지. 이만큼 기다렸다가 정말 끝낸다
 pub const CURTAIN: Duration = ms(760);

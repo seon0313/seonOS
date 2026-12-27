@@ -129,6 +129,41 @@ pub mod dialog {
     pub const LIFT: f32 = 20.0;
 }
 
+/// 로그인 화면: 상자 없이 배경 위에 바로 (시트는 1440×900 기준)
+pub mod login {
+    use super::{Mode, Rgba};
+
+    /// 시각과 로고 묶음의 위쪽 끝. 화면 높이에 대한 비율
+    pub const TIME_TOP: f32 = 112.0 / 900.0;
+    pub const NAME_TOP: f32 = 396.0 / 900.0;
+    pub const DATE: f32 = 19.0;
+    pub const TIME: f32 = 128.0;
+    pub const LOGO: f32 = 76.0;
+    pub const NAME: f32 = 17.0;
+    pub const FIELD_WIDTH: f32 = 248.0;
+    pub const FIELD_HEIGHT: f32 = 44.0;
+    /// 비밀번호 칸 둘레의 테두리 (굵기 2)
+    pub const RING: Rgba = Rgba(150, 160, 220, 0.75);
+
+    /// 배경 위에 바로 놓이는 글자와 칸의 색
+    pub struct Ink {
+        pub text: Rgba,
+        pub time: Rgba,
+        /// 날짜, 알림
+        pub soft: Rgba,
+        pub field: Rgba,
+    }
+
+    pub const fn ink(mode: Mode) -> Ink {
+        const W: Rgba = Rgba(255, 255, 255, 1.0);
+        const K: Rgba = Rgba(27, 27, 40, 1.0);
+        match mode {
+            Mode::Dark => Ink { text: W.alpha(0.92), time: W.alpha(0.8), soft: W.alpha(0.72), field: W.alpha(0.12) },
+            Mode::Light => Ink { text: K.alpha(0.86), time: K.alpha(0.7), soft: K.alpha(0.72), field: W.alpha(0.42) },
+        }
+    }
+}
+
 /// 런처: 독이 위로 자란 모습
 pub mod launcher {
     pub const COLUMNS: usize = 6;
