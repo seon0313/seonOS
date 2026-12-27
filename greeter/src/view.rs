@@ -110,14 +110,14 @@ fn password(login: &Login) -> Element<'_, Message> {
 fn message(phase: Phase) -> &'static str {
     match phase {
         Phase::Idle => "",
-        Phase::Checking => "확인하고 있어요",
+        Phase::Checking => "확인 중...",
         Phase::Refused(why) => match why {
-            Refused::Wrong => "비밀번호가 맞지 않아요. 다시 입력해 주세요",
-            Refused::TooMany => "여러 번 틀려서 잠시 막혔어요. 조금 뒤에 다시 해 주세요",
-            Refused::Expired => "비밀번호나 계정의 기한이 지났어요",
-            Refused::Denied => "이 계정으로는 로그인할 수 없어요",
-            Refused::Broken => "비밀번호를 확인하지 못했어요. 다시 해 주세요",
-            Refused::Session => "들어가지 못했어요. 다시 해 주세요",
+            Refused::Wrong => "비밀번호가 올바르지 않습니다.",
+            Refused::TooMany => "로그인 시도 횟수를 초과했습니다. 잠시 후 다시 시도하십시오.",
+            Refused::Expired => "비밀번호 또는 계정이 만료되었습니다.",
+            Refused::Denied => "이 계정으로 로그인할 수 없습니다.",
+            Refused::Broken => "비밀번호를 확인할 수 없습니다. 다시 시도하십시오.",
+            Refused::Session => "세션을 시작할 수 없습니다. 다시 시도하십시오.",
         },
     }
 }

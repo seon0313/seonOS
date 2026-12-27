@@ -72,7 +72,7 @@ pub fn read() -> Vec<Item> {
 
 /// 설정 앱의 섹션 (settings/src/sections/mod.rs 의 `id`)
 const PAGES: [(&str, &str, &str); 4] = [
-    ("appearance", "모양", "appearance theme wallpaper dark light 배경 테마 어두운 밝은"),
+    ("appearance", "테마", "appearance theme wallpaper dark light 배경 모양 색 어두운 밝은"),
     ("windows", "창", "windows buttons 버튼"),
     ("display", "디스플레이", "display screen scale 화면 배율"),
     ("about", "이 컴퓨터 정보", "about computer info 정보"),

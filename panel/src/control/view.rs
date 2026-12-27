@@ -46,7 +46,7 @@ fn main<'a>(kept: &'a Kept, system: &'a System, config: &Settings) -> Column<'a,
             Some(w) if !w.on => "꺼짐".into(),
             Some(w) => match (w.connected(), w.networks.iter().any(|n| n.link == Link::Connecting)) {
                 (Some(n), _) => n.name.clone(),
-                (None, true) => "연결 중…".into(),
+                (None, true) => "연결 중...".into(),
                 (None, false) => "연결 안 됨".into(),
             },
         },
@@ -302,7 +302,7 @@ fn wifi_page<'a>(control: &'a Control, system: &'a System) -> Column<'a, Message
         let failed = wifi.is_some_and(|w| w.failed.as_ref() == Some(&n.name));
         let note = match n.link {
             Link::Connected => "연결됨",
-            Link::Connecting => "연결 중…",
+            Link::Connecting => "연결 중...",
             Link::None if failed => "연결 안 됨",
             Link::None => "",
         };
@@ -313,7 +313,7 @@ fn wifi_page<'a>(control: &'a Control, system: &'a System) -> Column<'a, Message
         let field = kept.asked.iter().find(|a| a.network == n.name).map(|a| ask(a, n)).unwrap_or(Space::new().into());
         rows::Row { key: n.name.clone(), shown, content: column![line, reveal(field, open)].into() }
     });
-    let body = body(kept.wifi, "Wi-Fi가 꺼져 있어요", "주변 네트워크를 찾는 중이에요", lines.collect(), control.asking.is_some());
+    let body = body(kept.wifi, "Wi-Fi가 꺼져 있습니다.", "네트워크 검색 중...", lines.collect(), control.asking.is_some());
     column![header("Wi-Fi", wifi.is_some_and(|w| w.on), Message::Wifi), body].push(control.wifi_app.then(|| footer("Wi-Fi 설정…", App::Wifi))).spacing(GAP)
 }
 
@@ -326,7 +326,7 @@ fn ask<'a>(a: &'a Asking, n: &wifi::Network) -> El<'a> {
     let input = field("비밀번호", &a.password.0, |s| Message::Password(wifi::Secret(s))).id(field_id()).secure(true).on_submit(Message::Join).width(Length::Fill);
     let join = button("연결", Kind::Filled).on_press_maybe(enough.then_some(Message::Join));
     let hint = if a.wrong {
-        "연결하지 못했어요. 비밀번호를 확인해 주세요"
+        "연결할 수 없습니다. 비밀번호를 확인하십시오."
     } else if n.security == wifi::Security::Psk {
         "8자 이상"
     } else {
@@ -347,16 +347,16 @@ fn bluetooth_page<'a>(control: &'a Control, system: &'a System) -> Column<'a, Me
             bluetooth::Kind::Other => container(glyph(icons::bluetooth(), 12.0, 16.0)).center_x(18).into(),
         };
         let note = match (d.busy, d.connected, d.failed) {
-            (true, false, _) => "연결 중…",
-            (true, true, _) => "끊는 중…",
+            (true, false, _) => "연결 중...",
+            (true, true, _) => "연결 해제 중...",
             (_, true, _) => "연결됨",
-            (_, _, true) => "연결하지 못함",
+            (_, _, true) => "연결 실패",
             _ => "연결 안 됨",
         };
         let press = (!d.busy).then(|| Message::Device(d.path.clone(), !d.connected));
         rows::Row { key: d.path.to_string(), shown, content: item(icon, &d.name, note, false, d.connected, press) }
     });
-    let body = body(kept.bluetooth, "Bluetooth가 꺼져 있어요", "페어링된 기기가 없어요", lines.collect(), false);
+    let body = body(kept.bluetooth, "Bluetooth가 꺼져 있습니다.", "페어링된 기기가 없습니다.", lines.collect(), false);
     column![header("Bluetooth", system.bluetooth.as_ref().is_some_and(|b| b.on), Message::Bluetooth), body]
         .push(control.bluetooth_app.then(|| footer("Bluetooth 설정…", App::Bluetooth)))
         .spacing(GAP)

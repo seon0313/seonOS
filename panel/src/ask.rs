@@ -38,13 +38,13 @@ pub enum Question {
 impl Question {
     fn title(self) -> &'static str {
         match self {
-            Question::End(End::Sleep) => "잠자기로 넘어갈까요?",
-            Question::End(End::Restart) => "재시동할까요?",
-            Question::End(End::Off) => "시스템을 종료할까요?",
-            Question::LogOut => "로그아웃할까요?",
-            Question::Failed(End::Sleep, _) => "잠자기로 넘어가지 못했어요",
-            Question::Failed(End::Restart, _) => "재시동하지 못했어요",
-            Question::Failed(End::Off, _) => "시스템을 종료하지 못했어요",
+            Question::End(End::Sleep) => "잠자기를 시작하겠습니까?",
+            Question::End(End::Restart) => "재시동하겠습니까?",
+            Question::End(End::Off) => "시스템을 종료하겠습니까?",
+            Question::LogOut => "로그아웃하겠습니까?",
+            Question::Failed(End::Sleep, _) => "잠자기 실패",
+            Question::Failed(End::Restart, _) => "재시동 실패",
+            Question::Failed(End::Off, _) => "시스템 종료 실패",
         }
     }
 
@@ -61,11 +61,11 @@ impl Question {
 
 fn reason(t: Trouble) -> &'static str {
     match t {
-        Trouble::Unsupported => "이 컴퓨터에서는 쓸 수 없어요.",
-        Trouble::Denied => "권한이 없어서 할 수 없어요.",
-        Trouble::Busy => "다른 앱이 막고 있어요.\n잠시 뒤에 다시 해 보세요.",
-        Trouble::Late => "시스템이 응답하지 않아요.\n잠시 뒤에 다시 해 보세요.",
-        Trouble::Other => "시스템에서 오류가 났어요.\n잠시 뒤에 다시 해 보세요.",
+        Trouble::Unsupported => "이 컴퓨터에서 지원되지 않습니다.",
+        Trouble::Denied => "이 작업을 할 권한이 없습니다.",
+        Trouble::Busy => "다른 앱이 이 작업을 차단하고 있습니다.\n잠시 후 다시 시도하십시오.",
+        Trouble::Late => "시스템이 응답하지 않습니다.\n잠시 후 다시 시도하십시오.",
+        Trouble::Other => "시스템 오류가 발생했습니다.\n잠시 후 다시 시도하십시오.",
     }
 }
 
@@ -167,12 +167,12 @@ impl Ask {
         };
         content = match self.question {
             Question::Failed(_, trouble) => content.push(Space::new().height(8)).push(hint(reason(trouble).into())),
-            _ if self.apps.is_empty() => content.push(Space::new().height(8)).push(hint("열려 있는 앱이 없어요.".into())),
+            _ if self.apps.is_empty() => content.push(Space::new().height(8)).push(hint("열려 있는 앱이 없습니다.".into())),
             _ => content
                 .push(Space::new().height(18))
                 .push(self.icons())
                 .push(Space::new().height(14))
-                .push(hint(format!("열려 있는 앱 {}개가 닫혀요.\n저장하지 않은 작업은 사라질 수 있어요.", self.apps.len()))),
+                .push(hint(format!("열려 있는 앱 {}개가 종료됩니다.\n저장하지 않은 작업은 손실될 수 있습니다.", self.apps.len()))),
         };
         let answer = |yes: bool| {
             let (label, kind) = if yes { (self.question.yes(), Kind::Filled) } else { ("취소", Kind::Tonal) };
