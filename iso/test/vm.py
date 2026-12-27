@@ -183,7 +183,7 @@ def install(vm, how, limit=2400):
     last = ""
     while time.time() - began < limit:
         time.sleep(5)
-        now = vm.run("grep -vF '{\"log\"' /tmp/news | tail -1; cat /tmp/code 2>/dev/null").strip()
+        now = vm.run("grep -vF '{\"log\"' /tmp/news | tail -1; cat /tmp/code 2>/dev/null || true").strip()
         if now != last:
             say("  ", now.replace("\n", " → "))
             last = now
