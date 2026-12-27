@@ -29,5 +29,5 @@ package() {
   install -Dm644 $here/mkinitcpio.conf "$pkgdir/usr/share/seonos-live/mkinitcpio.conf"
   install -Dm644 $here/journald.conf "$pkgdir/usr/lib/systemd/journald.conf.d/seonos-live.conf"
   install -dm750 "$pkgdir/etc/sudoers.d"
-  install -m440 $here/sudoers "$pkgdir/etc/sudoers.d/00-seonos-live"
+  install -m440 $here/sudoers "$pkgdir/etc/sudoers.d/99-seonos-live"
 }

@@ -143,6 +143,14 @@ impl Login {
         }
     }
 
+    /// 화면을 넘겨받아도 된다고 서비스에 한 번만 알린다. 화면이 이미 우리 것인가를 돌려준다
+    pub fn ready(&mut self) -> bool {
+        if !std::mem::replace(&mut self.told_ready, true) {
+            self.tell(&["ready"]);
+        }
+        self.on_screen
+    }
+
     /// 접속한 셸 UI 에 지금까지의 일을 알려줄 줄들
     pub fn story(&self) -> String {
         if self.desktop || self.setup.is_some() {
@@ -379,10 +387,7 @@ impl Seon {
 
         // 로그인 화면이 그려졌다 → 화면이 우리 것이면 나타나고, 아니면 넘겨 달라고 한다
         if self.login.greeter == Greeter::Waiting && self.login.painted && up(self, LAYER) {
-            if !std::mem::replace(&mut self.login.told_ready, true) {
-                self.login.tell(&["ready"]);
-            }
-            if cleared && self.login.on_screen {
+            if self.login.ready() && cleared {
                 self.login.greeter = Greeter::Shown;
                 self.focus_greeter();
                 self.greet(Greeting::Appear);

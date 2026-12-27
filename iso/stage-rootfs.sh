@@ -7,13 +7,12 @@ stage_rootfs() {
   root=$W/root
   emulate
   unmount_under "$root"
-  rm -rf "${W:?}/root"; mkdir -p "$root/etc/pacman.d/hooks" "$root/boot"
+  rm -rf "${W:?}/root"; mkdir -p "$root/boot" "$W/hooks"
   # 설치하는 동안 initramfs 를 만들지 않는다. USB 것은 아래에서, 디스크 것은 설치할 때 그 컴퓨터에 맞게
-  ln -s /dev/null "$root/etc/pacman.d/hooks/90-mkinitcpio-install.hook"
+  ln -sf /dev/null "$W/hooks/90-mkinitcpio-install.hook"
   pacstrap -C "$conf" -c -G -M "$root" $(list /src/iso/packages/common.txt "/src/iso/packages/$arch.txt") seonos-base seonos-live \
     >"$W/pacstrap.log" 2>&1 || { grep -E '^error|error:' "$W/pacstrap.log" | tail -20; tail -5 "$W/pacstrap.log"; die "패키지를 설치하지 못했다"; }
   if grep -E 'error: command failed|execv' "$W/pacstrap.log"; then die "설치 뒤 처리(훅)가 실패했다"; fi
-  rm "$root/etc/pacman.d/hooks/90-mkinitcpio-install.hook"; rmdir "$root/etc/pacman.d/hooks"
 
   configure
   live_initramfs
@@ -44,10 +43,7 @@ configure() {
   # 부팅. 커널 이름을 두 아키텍처에서 같게 해 GRUB 이 찾게 한다
   if [ "$arch" = x86_64 ]; then
     install -Dm644 "$root"/usr/lib/modules/*/vmlinuz "$root/boot/vmlinuz-linux"
-    # 디스크를 다른 컴퓨터로 옮기거나 드라이버가 바뀌어도 켜지는 예비 (GRUB 의 고급 메뉴)
-    sed "s/%PKGBASE%/linux/g; s/^PRESETS=.*/PRESETS=('default' 'fallback')/; /^#PRESETS/d
-         s/^#fallback_image/fallback_image/; s/^#fallback_options=.*/fallback_options=\"-S autodetect,kms\"/" \
-      "$root/usr/share/mkinitcpio/hook.preset" >"$root/etc/mkinitcpio.d/linux.preset"
+    sed 's/%PKGBASE%/linux/g' "$root/usr/share/mkinitcpio/hook.preset" >"$root/etc/mkinitcpio.d/linux.preset"
   else
     ln -s Image "$root/boot/vmlinuz-linux"
   fi
@@ -56,6 +52,8 @@ configure() {
           s/^#\?GRUB_DISABLE_OS_PROBER=.*/GRUB_DISABLE_OS_PROBER=false/' "$root/etc/default/grub"
   grep -q '^GRUB_DISABLE_OS_PROBER=false' "$root/etc/default/grub" || echo 'GRUB_DISABLE_OS_PROBER=false' >>"$root/etc/default/grub"
 
+  # 켤 때 글자 화면에서 시간대와 비밀번호를 묻는 것. 우리는 설치 앱이 한다
+  systemctl --root="$root" -q mask systemd-firstboot
   systemctl --root="$root" -q enable NetworkManager bluetooth systemd-timesyncd fstrim.timer seon-login seonos-keyring
   systemctl --root="$root" -q set-default graphical.target
   systemctl --root="$root" -q --global enable pipewire.socket pipewire-pulse.socket wireplumber

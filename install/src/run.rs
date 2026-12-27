@@ -239,10 +239,15 @@ impl Job<'_> {
 
     /// 켜진 ISO 에만 필요한 것을 지운다: 설치 프로그램, 비밀번호 없는 계정, 자동 로그인
     fn leave_live_behind(&mut self) -> Done {
+        // 지우는 김에 initramfs 를 만드는 훅은 막아 둔다. 바로 다음에 우리가 만든다 (두 번 하면 몇 분이 더 걸린다)
+        let hook = self.at("etc/pacman.d/hooks/90-mkinitcpio-install.hook");
+        let hooks = hook.parent().unwrap_or(Path::new(TARGET)).to_owned();
+        fs::create_dir_all(&hooks).and_then(|_| std::os::unix::fs::symlink("/dev/null", &hook)).map_err(|e| format!("{}: {e}", hook.display()))?;
         self.inside(&["pacman", "-Rns", "--noconfirm", "seonos-live"])?;
+        fs::remove_file(&hook).and_then(|_| fs::remove_dir(&hooks)).map_err(|e| format!("{}: {e}", hook.display()))?;
         self.inside(&["userdel", "-rf", LIVE_USER])?;
         // 남아 있으면 누구나 들어올 수 있는 컴퓨터가 된다. 지워졌는지 직접 본다
-        for left in ["etc/sudoers.d/00-seonos-live", "usr/lib/pam.d/seon-login-live", "usr/bin/seon-install", "home/live"] {
+        for left in ["etc/sudoers.d/99-seonos-live", "usr/lib/pam.d/seon-login-live", "usr/bin/seon-install", "home/live"] {
             if self.at(left).exists() {
                 return Err(format!("설치 USB 의 것이 남아 있다: {left}"));
             }

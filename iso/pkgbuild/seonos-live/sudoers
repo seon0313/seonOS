@@ -1,2 +1,3 @@
+# 이름이 99 인 까닭: 뒤에 오는 줄이 이기므로 10-wheel(비밀번호를 묻는다) 보다 뒤여야 한다
 # 설치 프로그램(seon-install)과, 체험 중 터미널에서 문제를 살펴볼 때
 live ALL=(ALL:ALL) NOPASSWD: ALL

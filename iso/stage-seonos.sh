@@ -16,7 +16,7 @@ stage_seonos() {
   printf '#!/bin/sh\nexec clang --target=%s --sysroot=%s "$@"\n' "$triple" "$sys" >"$cc"
   chmod +x "$cc"
   cat >"$W/env.sh" <<EOF
-export CARGO_BUILD_TARGET=$triple CARGO_HOME=/work/cargo CARGO_TARGET_DIR=/work/target
+export CARGO_BUILD_TARGET=$triple CARGO_HOME=/work/cargo CARGO_TARGET_DIR=$W/target
 export CC_$t=$cc AR_$t=llvm-ar CARGO_TARGET_${t^^}_LINKER=$cc CARGO_TARGET_${t^^}_RUSTFLAGS="-C link-arg=-fuse-ld=lld"
 export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_SYSROOT_DIR=$sys PKG_CONFIG_LIBDIR=$sys/usr/lib/pkgconfig:$sys/usr/share/pkgconfig
 export SEONOS_SRC=$W/src PKGDEST=$out PATH=$PATH RUSTUP_HOME=/opt/rustup
@@ -27,7 +27,7 @@ EOF
   mkdir -p "$W/src"
   sync_tree /src "$W/src"
   rm -f "${out:?}"/*.pkg.tar.zst "${out:?}"/seonos.*
-  chown -R builder: "$W/src" "$out" "$W/env.sh"; mkdir -p /work/target; chown builder: /work/cargo /work/target
+  chown -R builder: "$W/src" "$out" "$W/env.sh"; mkdir -p "$W/target"; chown builder: /work/cargo "$W/target"
   local p
   for p in seonos seonos-base seonos-live; do
     su builder -c "set -e; . $W/env.sh; cd $W/src/iso/pkgbuild/$p; makepkg -f --nodeps --config $W/makepkg.conf"

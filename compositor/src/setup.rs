@@ -79,10 +79,13 @@ impl Seon {
         });
     }
 
-    /// 배경이 그려졌고 설치 앱도 준비됐으면 나타나라고 한다
+    /// 배경이 그려졌고 설치 앱도 준비됐으면 나타나라고 한다. 설치 디스크에서는 먼저 화면을 넘겨받고 나서 (안 보이는 동안 Welcome 이 지나가지 않게)
     pub fn setup_tick(&mut self) {
-        let ready = self.login.painted && self.layer(LAYER).is_some_and(|l| has_content(&l));
-        let Some(setup) = self.login.setup.as_mut().filter(|s| ready && !s.told && s.pid.is_some()) else { return };
+        let drawn = self.login.painted && self.layer(LAYER).is_some_and(|l| has_content(&l));
+        if !drawn || self.login.setup.is_none() || !self.login.ready() {
+            return;
+        }
+        let Some(setup) = self.login.setup.as_mut().filter(|s| !s.told && s.pid.is_some()) else { return };
         setup.told = true;
         self.focus_setup();
         self.ipc.broadcast(&Say::Appear.to_line());

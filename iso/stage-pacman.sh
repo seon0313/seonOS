@@ -32,5 +32,5 @@ stage_pacman() {
   # 바깥 목록은 iso/packages, 우리가 만든 패키지는 local
   { pacman_conf skip
     printf '\n[seonos]\nSigLevel = Optional TrustAll\nServer = file://%s/repo\n' "$W"
-  } | sed "/^\[options\]/a GPGDir = $gpg\nCacheDir = /work/cache/$arch\nDisableSandbox" >"$conf"
+  } | sed "/^\[options\]/a GPGDir = $gpg\nCacheDir = /work/cache/$arch\nHookDir = $W/hooks\nDisableSandbox" >"$conf"
 }
