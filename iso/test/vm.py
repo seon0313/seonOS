@@ -143,12 +143,17 @@ class VM:
         self.run(f"base64 -d /tmp/put > {path}")
 
     def off(self, limit=180):
-        try:
-            self.serial.send("systemctl poweroff\r")
-            self.process.wait(limit)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            raise SystemExit("꺼지지 않는다")
+        self.serial.send("systemctl poweroff\r")
+        end = time.time() + limit
+        while self.process.poll() is None:
+            if time.time() > end:
+                self.process.kill()
+                raise SystemExit("꺼지지 않는다")
+            # 직렬 선을 읽어 주지 않으면 커널이 마지막 말을 쓰다가 멈춘다
+            try:
+                self.serial.expect(pexpect.TIMEOUT, timeout=1)
+            except pexpect.EOF:
+                self.process.wait(20)
 
     def kill(self):
         if self.process.poll() is None:
