@@ -50,7 +50,7 @@ pub use menu::{menu, menu_surface, Entry};
 pub use pages::pages;
 pub use reveal::{reveal, unroll};
 pub use rows::rows;
-pub use segmented::{segmented, segmented_wide};
+pub use segmented::{segmented, segmented_on, segmented_wide};
 pub use slider::slider;
 pub use spinner::spinner;
 pub use surface::{surface, Look, Phase, Surface};

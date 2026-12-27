@@ -1,6 +1,7 @@
 //! seonOS 바탕화면 그림. 한 벌 = 같은 모양의 밝은·어두운 짝 + 설정에서 고를 때 보이는 미리보기.
 //!
-//! 새 배경 추가 = `images/` 에 `이름-light.jpg`, `이름-dark.jpg`(3840×2400), `이름-thumb.jpg` 를 넣고
+//! 새 배경 추가 = `images/` 에 `이름-light.jpg`, `이름-dark.jpg`(3840×2400), 그것을 800×500 으로 줄인
+//! `이름-light-small.jpg`, `이름-dark-small.jpg`, 그리고 `이름-thumb.jpg` 를 넣고
 //! 아래 `wallpapers!` 에 한 줄. 설정 파일에는 id("flute" 등)로 저장된다.
 
 macro_rules! wallpapers {
@@ -24,6 +25,13 @@ macro_rules! wallpapers {
                 match (self, dark) {
                     $((Self::$variant, false) => include_bytes!(concat!("../images/", $id, "-light.jpg")),
                       (Self::$variant, true) => include_bytes!(concat!("../images/", $id, "-dark.jpg")),)*
+                }
+            }
+            /// 작은 그림 JPEG (800×500)
+            pub fn small(self, dark: bool) -> &'static [u8] {
+                match (self, dark) {
+                    $((Self::$variant, false) => include_bytes!(concat!("../images/", $id, "-light-small.jpg")),
+                      (Self::$variant, true) => include_bytes!(concat!("../images/", $id, "-dark-small.jpg")),)*
                 }
             }
             /// 미리보기 JPEG: 왼쪽 반은 밝은 그림, 오른쪽 반은 어두운 그림
