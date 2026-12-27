@@ -114,7 +114,6 @@ pub enum Message {
     Nothing,
 }
 
-#[allow(clippy::new_without_default)]
 pub struct Setup {
     pub config: Settings,
     engine: Box<dyn Engine>,
@@ -143,6 +142,8 @@ pub struct Setup {
     pub touched: bool,
 
     pub disks: Vec<Disk>,
+    /// 디스크를 다 찾아봤다
+    pub looked: bool,
     pub disk: Option<String>,
     pub way: Way,
     /// 확인 화면에서 고치러 왔다 → 끝나면 확인 화면으로
@@ -161,6 +162,7 @@ pub struct Setup {
 /// 접속한 곳들에서 오는 것
 static NEWS: std::sync::Mutex<Option<UnboundedReceiver<News>>> = std::sync::Mutex::new(None);
 
+#[allow(clippy::new_without_default)]
 impl Setup {
     pub fn new() -> Self {
         let config = Settings::load();
@@ -193,6 +195,7 @@ impl Setup {
             fields,
             touched: false,
             disks: vec![],
+            looked: false,
             disk: None,
             way: Way::Free,
             fixing: false,
@@ -354,7 +357,7 @@ impl Setup {
                 return widget::operation::focus(widget::Id::new("key"));
             }
             News::Disks(disks) => {
-                self.disks = disks;
+                (self.disks, self.looked) = (disks, true);
                 if self.chosen().is_none() {
                     self.disk = None;
                 }

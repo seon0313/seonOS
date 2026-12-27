@@ -94,6 +94,23 @@ pub fn card<'a>(content: impl Into<El<'a>>, padding: impl Into<Padding>) -> El<'
     container(content).padding(padding).width(Length::Fill).style(|_| container::Style { background: Some(color(tint().card).into()), border: border::rounded(16), ..Default::default() }).into()
 }
 
+/// 길어지면 스크롤. 막대는 넘칠 때만 가늘게
+pub fn scroll<'a>(content: impl Into<El<'a>>) -> El<'a> {
+    use iced::widget::scrollable::{self, Direction, Scrollbar};
+    let bar = Direction::Vertical(Scrollbar::new().width(4).scroller_width(4).margin(3));
+    iced::widget::scrollable(content)
+        .direction(bar)
+        .height(Length::Shrink)
+        .style(|t, status| {
+            let mut style = scrollable::default(t, status);
+            style.vertical_rail.background = None;
+            style.vertical_rail.scroller.background = seon_ui::alpha(color(seon_ui::palette(t).on_surface_variant), 0.5).into();
+            style.vertical_rail.scroller.border = border::rounded(2);
+            style
+        })
+        .into()
+}
+
 /// 카드 안의 줄 사이 선
 pub fn line<'a>() -> El<'a> {
     container(Space::new()).width(Length::Fill).height(1).style(|t| container::Style { background: Some(color(seon_ui::palette(t).hairline).into()), ..Default::default() }).into()

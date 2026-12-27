@@ -96,17 +96,16 @@ impl Setup {
 
 /// 설치 앱과 함께 켜졌을 때 셸 UI 가 물려받는 환경 변수. 독의 끝에 설치 앱이 놓인다
 pub const SETUP: &str = "SEONOS_SETUP";
-/// 그 값: 시험하는 중 (컴포지터를 창으로). 설치는 가짜이고, 재시동과 시스템 종료는 화면만 넘어간다
-pub const REHEARSAL: &str = "rehearsal";
-/// 그 값: 진짜 설치 디스크
-pub const LIVE: &str = "live";
+/// 시험하는 중 (컴포지터를 창으로). 설치는 가짜이고, 재시동과 시스템 종료는 화면만 넘어간다.
+/// 재시동한 셈 치고 로그인 화면으로 간 뒤에도 그대로다
+pub const REHEARSAL: &str = "SEONOS_REHEARSAL";
 
 pub fn in_setup() -> bool {
     std::env::var_os(SETUP).is_some()
 }
 
 pub fn rehearsing() -> bool {
-    std::env::var_os(SETUP).is_some_and(|v| v == REHEARSAL)
+    std::env::var_os(REHEARSAL).is_some()
 }
 
 /// 로그인 화면에게

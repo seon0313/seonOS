@@ -8,7 +8,7 @@ use seon_ui::{color, glyph, reveal, spinner, surface, unroll, Look};
 
 use crate::engine::Network;
 use crate::look::{say, touched, Shade, W};
-use crate::parts::{at, card, head, line, page, well, El};
+use crate::parts::{at, card, head, line, page, scroll, well, El};
 use crate::{Message, Setup};
 
 pub fn view(s: &Setup) -> El<'_> {
@@ -17,7 +17,9 @@ pub fn view(s: &Setup) -> El<'_> {
         lines = lines.push(network(s, n)).push(line());
     }
     let hint = say("유선으로 연결하려면 LAN 케이블을 꽂으십시오.", 12.0, W::Normal).quiet();
-    let list = column![card(lines, Padding { top: 2.0, bottom: 1.0, left: 18.0, right: 18.0 }), container(hint).padding([0, 18])].spacing(12);
+    // 랜카드가 없거나 아직 찾는 중이면 비어 있고, 아파트라면 수십 개일 수도 있다
+    let lines = container(scroll(container(lines).padding(Padding { top: 2.0, bottom: 1.0, left: 18.0, right: 18.0 }))).max_height(350);
+    let list = column![].push((!s.networks.is_empty()).then(|| card(lines, 0))).push(container(hint).padding([0, 18])).spacing(12);
     page([head("인터넷 연결", "인터넷에 연결하지 않아도 설치할 수 있습니다."), at(210.0, 136.0, 440.0, list)])
 }
 
