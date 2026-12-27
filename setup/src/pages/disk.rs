@@ -1,18 +1,19 @@
 //! 설치할 디스크 선택. 고르기만 해서는 아무것도 바뀌지 않는다.
 
-use iced::widget::{column, container, row, scrollable, Space};
+use iced::widget::{column, container, row, Space};
 use iced::{border, Alignment, Border, Color, Length, Padding};
 use seon_ui::{color, reveal, surface, Look};
 
 use crate::engine::{Disk, Kind, Way};
 use crate::look::{body, say, tint, Shade, W};
-use crate::parts::{at, bar, choice, head, legend, page, size, El};
+use crate::parts::{at, bar, choice, head, legend, page, scroll, size, El};
 use crate::{Message, Setup};
 
 pub fn view(s: &Setup) -> El<'_> {
     let disks = s.disks.iter().map(|d| if d.usable { disk(s, d) } else { fixed(d) });
-    let list = scrollable(column(disks).spacing(10)).height(Length::Shrink);
-    let list = container(list).max_height(406);
+    let list = container(scroll(column(disks).spacing(10))).max_height(406);
+    let none = s.disks.is_empty() && s.looked;
+    let list = column![].push(none.then(|| container(body("설치할 수 있는 디스크가 없습니다.").hint()).center_x(Length::Fill).padding([40, 0]))).push(list);
     page([head("설치할 디스크 선택", "‘설치’를 클릭하기 전에는 디스크가 변경되지 않습니다."), at(130.0, 122.0, 600.0, list)])
 }
 

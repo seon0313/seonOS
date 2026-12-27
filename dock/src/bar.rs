@@ -343,7 +343,9 @@ impl<M> Widget<M, Theme, Renderer> for Bar<'_, M> {
                 state.plate = state.launcher.plate(&place, place.plate(&state.frame), RADIUS, now);
                 state.launcher.prepare(&place, now);
                 if apps().len() > SETUP {
-                    state.badge.prepare(self.tag, self.progress, place.icon(&state.frame, SETUP), &place, now);
+                    // 말풍선 자리에 런처의 찾기 칸이 온다
+                    let tag = if self.open { "" } else { self.tag };
+                    state.badge.prepare(tag, self.progress, place.icon(&state.frame, SETUP), &place, now);
                 }
                 seon_ipc::client::set_shape("seon-dock", self.shape(state, &place));
                 state.glass.set(self.blur, now);

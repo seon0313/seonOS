@@ -95,6 +95,7 @@ impl Engine for External {
             let news = match order {
                 Order::Install(_) => News::Failed { erased: false },
                 Order::Join(..) => News::NotJoined,
+                Order::Disks => News::Disks(vec![]),
                 _ => return,
             };
             let _ = self.news.unbounded_send(News::Log("installer is not running".into()));

@@ -93,7 +93,8 @@ impl Seon {
     pub fn setup_says(&mut self, say: Say) {
         // 재시동한 셈 치고 로그인한 뒤에도 시험은 이어진다
         if let (Say::End { restart }, true) = (&say, self.login.rehearsal) {
-            return self.end_setup(*restart);
+            self.end_setup(*restart);
+            return self.ipc.broadcast(&say.to_line());
         }
         let Some(setup) = &self.login.setup else { return };
         match say {
