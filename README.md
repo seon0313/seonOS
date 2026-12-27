@@ -40,6 +40,14 @@ seonOS/
 │   ├── view.rs             배치와 그리기
 │   ├── part.rs             요소마다 나타나고 사라지는 움직임
 │   └── glass.rs            비밀번호 칸의 바탕
+├── setup/src/              설치 앱 seon-setup (layer-shell 클라이언트, iced). 화면만 있고 디스크를 만지지 않는다
+│   ├── app.rs              상태와 동작
+│   ├── intro.rs, ink.rs    손글씨 Welcome 의 시간표와 획
+│   ├── stage.rs            손글씨 → 창으로 펼쳐지기, 독으로 들어가고 나오기, 창 버튼
+│   ├── turn.rs, wrap.rs    화면 넘기기, 나타나기
+│   ├── parts.rs, look.rs   설치 앱만 쓰는 부품과 색
+│   ├── pages/              ← 화면 하나 = 파일 하나 (인터넷, 테마, 화면 및 창, 계정, 디스크, 확인, 설치)
+│   └── engine/             설치 실행부: fake.rs (기본값, 지어낸 것), external.rs (다른 프로그램에 맡기기)
 ├── settings/src/           설정 앱 (iced + seon-ui): 왼쪽 섹션 목록 + 오른쪽 카드들
 │   ├── ui.rs               설정 앱만 쓰는 부품 (사이드바, 목록 항목)
 │   ├── thumb.rs            배경화면 미리보기
@@ -67,6 +75,7 @@ seonOS/
 │   ├── geometry.rs         커서를 따라 커지는 계산
 │   ├── art.rs              아이콘 SVG → 픽셀
 │   ├── bar.rs              독 위젯 (런처가 열리면 같은 판이 위로 자란다)
+│   ├── badge.rs            설치 앱 아이콘의 말풍선과 진행 막대
 │   └── launcher/           런처
 │       ├── mod.rs          동작: 치기, 고르기, 열기
 │       ├── motion.rs       열리고 닫히는 정도에 따른 높이·폭·모서리
@@ -83,6 +92,7 @@ seonOS/
     │   ├── drm.rs          모니터에 바로 (DRM/KMS + libinput, `--features tty`)
     │   └── seat.rs         그 장치들을 쓸 권한과 화면 넘겨받기 (logind)
     ├── login.rs            로그인 화면 ↔ 바탕화면의 차례
+    ├── setup.rs            설치 앱을 띄우는 차례 (`--setup`): 독과 상단바 숨기기, 둘러보기, 끝나는 화면
     ├── ipc.rs              셸 UI 와 통신 (유닉스 소켓)
     ├── settings.rs         설정 파일 변경 감지 → 반영
     ├── decorations/        서버측 타이틀바: mod.rs (버튼 배치·클릭), draw.rs (SVG → 텍스처)
@@ -207,6 +217,24 @@ Esc, 바깥 클릭, 다른 창으로 옮겨 감, 앱을 열면 닫힌다. 열고
   2. 그 밖의 앱: 앱의 아이콘을 줄여 옅은 판 위에
   3. 아이콘이 없는 앱: 이름의 첫 글자
 - seonOS 그림을 다른 앱에도 쓰려면 `apps/src/own.rs` 의 표에 `.desktop` 이름을 한 줄 추가
+
+## 설치 앱 (`setup/`)
+
+설치 USB 로 켰을 때 뜰 화면. 배경만 보이다가 손글씨 Welcome 이 써지고, 그것이 펼쳐져 창이 된다. 개발 중에는 창으로 띄운다.
+
+```sh
+cargo build && cargo run -p seon-compositor -- --setup
+```
+
+> **지금은 가짜 설치다.** 화면에 나오는 디스크와 Wi-Fi 는 지어낸 것이고, 설치는 9초 동안 숫자만 센다.
+> 디스크, 네트워크, 계정, 전원은 바뀌지 않는다. 설치 USB 를 만드는 기능도 여기에는 없다.
+
+- **Try seonOS**: 창이 독으로 들어가고 독과 상단바가 나타난다. 독의 손글씨 아이콘으로 다시 연다. 다른 창이나 런처를 열면 스스로 독으로 들어간다
+- **seonOS 설치**: 인터넷 → 테마 → 화면 및 창 → 계정 → 디스크 → 확인. 테마와 창 버튼은 고르는 대로 화면에 바로 보인다. 설치하는 동안에도 데스크탑을 쓸 수 있고 독 아이콘이 진행 상황을 알린다
+- 고른 설정은 임시 파일(`$XDG_RUNTIME_DIR/seonos-setup-<번호>/`)에만 적는다. 쓰던 `~/.config/seonos/settings.conf` 는 그대로다
+- 재시동은 끝나는 화면을 보여준 뒤 로그인 화면으로, 시스템 종료는 이 창만 닫는다. 로고 메뉴의 재시동·종료·잠자기도 `--setup` 창에서는 화면만 흉내 낸다. 계정을 만들지 않으므로 로그인 화면에는 지금 컴퓨터의 계정이 나온다
+- `SEONOS_SETUP_FAIL=1` 을 앞에 붙이면 첫 번째 설치가 57%에서 실패한다 (실패 화면 확인용)
+- 진짜 설치를 붙이는 자리: `seon-compositor --session --setup` 으로 켜고 `SEONOS_INSTALLER` 에 명령을 적으면 그 프로그램에 줄로 시키고 줄로 듣는다. 주고받는 말은 `setup/src/engine/external.rs` 머리말. 창 모드에서는 이 값을 무시한다
 
 ## 한글 입력 (`ime/`, `hangul/`)
 

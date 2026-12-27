@@ -1,0 +1,21 @@
+[package]
+name = "seon-setup"
+version = "0.1.0"
+edition = "2021"
+
+# 설치 앱. 화면과 움직임만 맡고, 실제로 하는 일은 src/engine 의 실행부가 한다 (기본은 가짜)
+[dependencies]
+iced = { version = "0.14", features = ["tokio", "advanced", "image"] }
+iced_layershell = "0.19"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+# 손글씨와 로고를 지금 크기에 맞는 픽셀로
+resvg = "0.45"
+tokio = { version = "1", features = ["time"] }
+seon-anim = { path = "../anim" }
+seon-apps = { path = "../apps" }
+seon-config = { path = "../config" }
+seon-icons = { path = "../icons" }
+seon-ipc = { path = "../ipc" }
+seon-login = { path = "../login" }
+seon-theme = { path = "../theme", features = ["iced"] }
+seon-ui = { path = "../ui" }
