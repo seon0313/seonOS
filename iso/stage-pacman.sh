@@ -17,6 +17,7 @@ skip_list() { list /src/iso/packages/skip.txt; [ ! -e "/src/iso/packages/skip-$a
 
 stage_pacman() {
   say "서명 키와 패키지 목록"
+  mkdir -p "$W/hooks"
   local gpg=$W/gnupg base=${server//\$arch/$arch} name
   if [ ! -e "$gpg/.done" ]; then
     rm -rf "${W:?}/gnupg" "${W:?}/keyring"; mkdir -p "$W/keyring"
