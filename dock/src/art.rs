@@ -7,7 +7,8 @@ use iced::advanced::image::{Handle, Image};
 use iced::Rectangle;
 use resvg::{tiny_skia, usvg};
 use seon_apps::tile::{straight, svg};
-use seon_apps::APPS;
+
+use crate::geometry::apps;
 
 pub struct Art {
     /// (보통, 누른 모습)
@@ -22,7 +23,7 @@ type Key = (usize, bool, i32, i32, i32);
 impl Art {
     pub fn new() -> Self {
         let parse = |s: String| usvg::Tree::from_str(&s, &usvg::Options::default()).expect("dock icon svg");
-        let trees = APPS.iter().map(|a| [false, true].map(|p| parse(svg(a.icon.base, a.icon.edge, a.icon.art, p))).into()).collect();
+        let trees = apps().iter().map(|a| [false, true].map(|p| parse(svg(a.icon.base, a.icon.edge, a.icon.art, p))).into()).collect();
         Self { trees, cache: HashMap::new() }
     }
 

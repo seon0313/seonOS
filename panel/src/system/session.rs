@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use iced::futures::StreamExt;
 use seon_anim::preset;
-use seon_ipc::{client, Curtain, Request};
+use seon_ipc::{client, Curtain, Request, Setup};
 use zbus::{zvariant::OwnedFd, Connection, MatchRule, MessageStream};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +55,9 @@ impl End {
 
 /// 묻기 전에: 할 수 있는 일인가
 pub async fn allowed(end: End) -> Result<(), Trouble> {
+    if seon_ipc::rehearsing() {
+        return Ok(());
+    }
     let bus = Connection::system().await.map_err(why)?;
     let reply = bus.call_method(Some(NAME), PATH, Some(MANAGER), format!("Can{}", end.method()).as_str(), &()).await.map_err(why)?;
     match reply.body().deserialize::<String>().map_err(why)?.as_str() {
@@ -65,8 +68,23 @@ pub async fn allowed(end: End) -> Result<(), Trouble> {
     }
 }
 
+/// 설치 앱을 시험하는 동안: 이 컴퓨터는 그대로 두고 화면만 넘어간다
+async fn rehearse(end: End) -> Result<(), Trouble> {
+    if end != End::Sleep {
+        client::send(Request::Setup(Setup::End { restart: end == End::Restart }));
+        return Ok(());
+    }
+    client::send(Request::Curtain(Curtain::Sleep));
+    tokio::time::sleep(NAP).await;
+    client::send(Request::Curtain(Curtain::None));
+    Ok(())
+}
+
 /// 잠자기는 깨어나면 끝난다. 재시동과 종료는 잘 되면 끝나지 않는다 (이 프로그램도 꺼진다)
 pub async fn run(end: End) -> Result<(), Trouble> {
+    if seon_ipc::rehearsing() {
+        return rehearse(end).await;
+    }
     let done = request(end).await;
     if let Err(e) = done {
         eprintln!("{}: {e:?}", end.method());
