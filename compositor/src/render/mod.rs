@@ -99,7 +99,7 @@ pub struct Moving {
     /// 바탕화면 그림이 다 준비돼 있다
     pub painted: bool,
     /// 그리기가 끝나는 때 (모니터에 바로 낼 때 기다린다)
-    #[allow(dead_code)]
+    #[cfg_attr(not(feature = "tty"), allow(dead_code))]
     pub sync: Option<SyncPoint>,
 }
 

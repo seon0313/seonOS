@@ -3,6 +3,10 @@ name = "seon-compositor"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+# 모니터에 바로 띄우기 (로그인 화면, 실제 세션). libinput, libgbm, libudev 개발용 패키지가 필요하다
+tty = ["smithay/backend_drm", "smithay/backend_gbm", "smithay/backend_libinput", "smithay/backend_udev", "smithay/backend_session", "dep:zbus", "dep:serde"]
+
 [dependencies]
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -14,6 +18,8 @@ seon-theme = { path = "../theme" }
 seon-anim = { path = "../anim" }
 seon-login = { path = "../login" }
 libc = "0.2"
+zbus = { version = "5", optional = true }
+serde = { version = "1", optional = true }
 # 바탕화면 JPEG 풀기
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 # 타이틀바 SVG → 픽셀 (seon-icons 아이콘 + 제목 글자)
