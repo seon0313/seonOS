@@ -212,7 +212,7 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
         Message::Answer(yes) => {
             let Some(ask) = &mut panel.ask else { return Task::none() };
             let agreed = ask.agreed().filter(|_| yes);
-            let close = ask.close();
+            let close = if agreed.is_some() { ask.close() } else { take_back(ask) };
             let wait = if seon_ui::motion::enabled() { preset::CLOSE.duration } else { Duration::ZERO };
             return match agreed {
                 None | Some(Question::Failed(..)) => close,
@@ -252,7 +252,7 @@ fn update(panel: &mut Panel, msg: Message) -> Task<Message> {
             // 알약의 아이콘도 바로 따라오게
             return Task::batch([task, notify(panel, &Message::Frame)]);
         }
-        Message::Escape(id) if panel.ask.as_ref().is_some_and(|a| a.id() == id) => return panel.ask.as_mut().unwrap().close(),
+        Message::Escape(id) if panel.ask.as_ref().is_some_and(|a| a.id() == id) => return take_back(panel.ask.as_mut().unwrap()),
         Message::Dismiss(id) | Message::Escape(id) => {
             return match (&panel.dropdown, &panel.control) {
                 (Some(d), _) if d.id() == id => close_menu(panel),
@@ -347,6 +347,9 @@ fn open_ask(panel: &mut Panel, question: Question, apps: Vec<Picture>) -> Task<M
     if panel.ending {
         return Task::none();
     }
+    if question == Question::LogOut {
+        seon_ipc::client::send(Request::MayLogOut(true));
+    }
     match &mut panel.ask {
         // 이미 묻고 있다
         Some(a) if a.is_open() => Task::none(),
@@ -360,6 +363,14 @@ fn open_ask(panel: &mut Panel, question: Question, apps: Vec<Picture>) -> Task<M
             Task::batch([close_menu(panel), close_control(panel), open])
         }
     }
+}
+
+/// 안 하기로 했다
+fn take_back(ask: &mut Ask) -> Task<Message> {
+    if ask.is_open() {
+        seon_ipc::client::send(Request::MayLogOut(false));
+    }
+    ask.close()
 }
 
 /// 잠자기, 재시동, 종료. 결과는 `Message::Ended`

@@ -6,7 +6,7 @@ use smithay::{
         renderer::{damage::OutputDamageTracker, gles::{ffi, GlesRenderer}},
         winit::{self, WinitEvent},
     },
-    desktop::{layer_map_for_output, utils::send_frames_surface_tree},
+    desktop::layer_map_for_output,
     output::{Mode, Output, PhysicalProperties, Subpixel},
     reexports::calloop::{
         channel,
@@ -16,10 +16,10 @@ use smithay::{
     utils::{Physical, Point, Rectangle, Transform},
 };
 
+use super::{send_frames, Redraw};
 use crate::{render, Seon};
 
-/// 돌려주는 함수를 부르면 다음 프레임을 그린다
-pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Result<impl Fn(), Box<dyn std::error::Error>> {
+pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Result<Redraw, Box<dyn std::error::Error>> {
     let (mut backend, winit) = winit::init::<GlesRenderer>()?;
     // 바깥 데스크톱의 포인터는 숨기고 우리 것을 그린다 (cursor/)
     backend.window().set_cursor_visible(false);
@@ -72,6 +72,7 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Resu
             {
                 let (renderer, mut fb) = backend.bind().unwrap();
                 let moving = render::render(renderer, &mut fb, &mut damage_tracker, &mut effects, state, &output, scene_dirty);
+                state.login.painted = moving.painted;
                 // 아직 움직이는 중
                 if moving.scene {
                     state.redraw();
@@ -81,26 +82,16 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, state: &mut Seon) -> Resu
             }
             backend.submit(Some(&[Rectangle::from_size(size)])).unwrap();
 
-            // 클라이언트에게 "다음 프레임 그려도 됨" 알림
-            let time = state.start_time.elapsed();
-            for window in state.space.elements() {
-                window.send_frame(&output, time, Some(Duration::ZERO), |_, _| Some(output.clone()));
-            }
-            for layer in layer_map_for_output(&output).layers() {
-                layer.send_frame(&output, time, Some(Duration::ZERO), |_, _| Some(output.clone()));
-            }
-            if let Some(surface) = state.cursor.surface() {
-                send_frames_surface_tree(surface, &output, time, Some(Duration::ZERO), |_, _| Some(output.clone()));
-            }
+            send_frames(state, &output);
         }
         WinitEvent::CloseRequested => state.loop_signal.stop(),
         _ => (),
     })?;
 
-    Ok(move || window.borrow().window().request_redraw())
+    Ok(Box::new(move |_| window.borrow().window().request_redraw()))
 }
 
-fn gpu_name(renderer: &mut GlesRenderer) -> Option<String> {
+pub(super) fn gpu_name(renderer: &mut GlesRenderer) -> Option<String> {
     let name = renderer.with_context(|gl| unsafe {
         let name = gl.GetString(ffi::RENDERER);
         (!name.is_null()).then(|| CStr::from_ptr(name.cast()).to_string_lossy().into_owned())

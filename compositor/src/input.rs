@@ -2,7 +2,7 @@ use seon_ipc::Curtain;
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, ButtonState, Event, InputBackend, InputEvent, KeyState, KeyboardKeyEvent,
-        PointerAxisEvent, PointerButtonEvent,
+        PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
     },
     input::{
         keyboard::FilterResult,
@@ -16,6 +16,7 @@ use smithay::{
 use crate::{
     decorations::Hit,
     keybinds::{self, Action},
+    login::Place,
     Seon,
 };
 
@@ -30,6 +31,14 @@ impl Seon {
                 let Some(output) = self.space.outputs().next() else { return };
                 let geo = self.space.output_geometry(output).unwrap();
                 let pos = event.position_transformed(geo.size) + geo.loc.to_f64();
+                self.pointer_moved(pos, event.time_msec());
+            }
+            // 실제 마우스와 터치패드는 움직인 만큼만 알려준다
+            InputEvent::PointerMotion { event } => {
+                let Some(geo) = self.space.outputs().next().and_then(|o| self.space.output_geometry(o)) else { return };
+                let size = geo.size.to_f64();
+                let at = self.seat.get_pointer().unwrap().current_location() + event.delta();
+                let pos = Point::from((at.x.clamp(0.0, size.w - 1.0), at.y.clamp(0.0, size.h - 1.0)));
                 self.pointer_moved(pos, event.time_msec());
             }
             InputEvent::PointerButton { event } => {
@@ -155,7 +164,11 @@ impl Seon {
     fn on_key<I: InputBackend>(&mut self, event: I::KeyboardKeyEvent) {
         let keyboard = self.seat.get_keyboard().unwrap();
         let pressed = event.state() == KeyState::Pressed;
-        let (covered, asking) = (self.curtain != Curtain::None, self.ask().is_some());
+        let covered = self.curtain != Curtain::None;
+        // 확인 창이나 로그인 화면이 떠 있으면 단축키는 듣지 않는다
+        let asking = self.ask().is_some() || !self.login.desktop;
+        // 로그인 화면은 끝낼 수 없다
+        let may_quit = !matches!(self.login.place, Place::Greeter(_));
         self.wake(pressed);
 
         // 단축키면 가로채고(Intercept), 아니면 포커스된 앱으로 전달(Forward)
@@ -166,8 +179,10 @@ impl Seon {
             SERIAL_COUNTER.next_serial(),
             event.time_msec(),
             |_, mods, key| match keybinds::lookup(mods, key.modified_sym()) {
+                // 다른 화면으로 옮겨 가기는 무엇이 떠 있든 듣는다
+                Some(action @ Action::Terminal(_)) => FilterResult::Intercept(pressed.then_some(action)),
                 // 바로 끝내기는 언제나 듣는다
-                Some(action) if (covered || asking) && !matches!(action, Action::Quit) => FilterResult::Intercept(None),
+                Some(action) if (covered || asking) && !(may_quit && matches!(action, Action::Quit)) => FilterResult::Intercept(None),
                 None if covered => FilterResult::Intercept(None),
                 Some(action) if pressed => FilterResult::Intercept(Some(action)),
                 Some(_) => FilterResult::Intercept(None),
@@ -195,6 +210,7 @@ impl Seon {
             }
             Some(Action::Restore) => self.restore_minimized(),
             Some(Action::LogOut) => self.ask_log_out(),
+            Some(Action::Terminal(n)) => self.switch_terminal = Some(n),
             Some(Action::Quit) => self.loop_signal.stop(),
             None => {}
         }

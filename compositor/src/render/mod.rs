@@ -11,6 +11,7 @@
 //!   rounded.rs   - 창 본문 둥근 모서리
 //!   appear.rs    - 새 창이 떠오르는 움직임
 //!   curtain.rs   - 확인 창 뒤의 어두운 막, 끝나는 화면
+//!   scene.rs     - 로그인·로그아웃할 때 상단바, 독, 창이 나타나고 사라지는 움직임
 //!
 //! `render` 는 아직 움직이는 것(`Moving`)을 돌려준다 → 백엔드가 다음 프레임도 그린다. 없으면 무언가 바뀔 때까지 쉰다.
 
@@ -20,6 +21,7 @@ mod curtain;
 pub mod plate;
 mod pointer;
 mod rounded;
+mod scene;
 mod shadow;
 mod tone;
 mod wallpaper;
@@ -36,6 +38,7 @@ use smithay::{
             element::{PixelShaderElement, TextureShaderElement},
             GlesPixelProgram, GlesRenderer, GlesTarget, GlesTexProgram, GlesTexture,
         },
+        sync::SyncPoint,
         Color32F,
     },
     desktop::{layer_map_for_output, LayerSurface},
@@ -72,6 +75,7 @@ pub struct Effects {
     tone: Tone,
     pointer: Pointer,
     stage: curtain::Stage,
+    scene: scene::Scene,
     programs: Programs,
 }
 
@@ -84,7 +88,7 @@ impl Effects {
     /// `ready` = 뒤에서 준비하던 그림이 다 됐으니 다시 그리라는 신호 (다른 스레드에서 불린다)
     pub fn new(renderer: &mut GlesRenderer, ready: impl Fn() + Send + 'static) -> Self {
         let programs = Programs { shadow: shadow::program(renderer), rounded: rounded::program(renderer) };
-        Self { blur: Blur::new(renderer), wallpaper: Wallpaper::new(ready), tone: Tone::default(), pointer: Pointer::new(), stage: Default::default(), programs }
+        Self { blur: Blur::new(renderer), wallpaper: Wallpaper::new(ready), tone: Tone::default(), pointer: Pointer::new(), stage: Default::default(), scene: Default::default(), programs }
     }
 }
 
@@ -92,6 +96,11 @@ impl Effects {
 pub struct Moving {
     pub scene: bool,
     pub pointer: bool,
+    /// 바탕화면 그림이 다 준비돼 있다
+    pub painted: bool,
+    /// 그리기가 끝나는 때 (모니터에 바로 낼 때 기다린다)
+    #[allow(dead_code)]
+    pub sync: Option<SyncPoint>,
 }
 
 /// 한 프레임. scene_dirty = 지난 프레임 뒤로 화면 내용이 바뀌었나 (false 면 포인터만)
@@ -116,7 +125,9 @@ pub fn render(
     let asking = state.ask().is_some_and(|l| plate::has_content(&l));
     let cover = fx.stage.update(asking, state.curtain, settings.animations, now);
     moving |= cover.moving;
-    let desk = Desk { now, alpha: cover.desk };
+    let scene = fx.scene.update(state.login.desktop, settings.animations, scale.x, now);
+    moving |= scene.moving;
+    let desk = Desk { now, alpha: cover.desk * scene.window.alpha, offset: scene.window.offset };
 
     moving |= state.space.elements().any(|w| appear::look(state, w, now).moving);
 
@@ -126,7 +137,14 @@ pub fn render(
         .map(|layer| {
             let mut look = plate::look(state, &layer, now);
             moving |= look.moving;
-            look.alpha *= cover.desk;
+            let place = match layer.namespace() {
+                "seon-panel" => scene.bar,
+                "seon-dock" => scene.dock,
+                crate::login::LAYER => VISIBLE,
+                _ => plate::Look { offset: 0.0, ..scene.window },
+            };
+            look.alpha *= cover.desk * place.alpha;
+            look.offset += place.offset;
             let plates = plate::plates(state, output, &layer, look);
             (layer, look, plates)
         })
@@ -145,7 +163,7 @@ pub fn render(
     // 끝나는 화면에는 포인터도 없다
     let (mut elems, spinning) = if state.curtain == Curtain::None { fx.pointer.elements(renderer, state, scale, now) } else { (vec![], false) };
     let size = output_size(output);
-    elems.extend(fx.stage.logo(renderer, &cover, state.curtain, &tone.palette, size, scale).map(Elem::from));
+    elems.extend(fx.stage.logo(renderer, &cover, size, scale).map(Elem::from));
     elems.extend(fx.stage.black(&cover, size, scale).map(Elem::from));
     // 확인 창은 막보다 앞에, 나머지는 뒤에
     let (ask, rest): (Vec<_>, Vec<_>) = top.iter().partition(|(layer, ..)| layer.namespace() == crate::wm::ASK);
@@ -167,10 +185,14 @@ pub fn render(
     elems.extend(scrim);
     elems.extend(below(renderer, &fx.programs, &tone.palette, &wallpaper, state, output, scale, desk));
 
-    if let Err(e) = damage.render_output(renderer, fb, 0, &elems, clear) {
-        tracing::warn!("render failed: {e:?}");
-    }
-    Moving { scene: moving, pointer: spinning }
+    let sync = match damage.render_output(renderer, fb, 0, &elems, clear) {
+        Ok(done) => Some(done.sync),
+        Err(e) => {
+            tracing::warn!("render failed: {e:?}");
+            None
+        }
+    };
+    Moving { scene: moving, pointer: spinning, painted: fx.wallpaper.settled(now), sync }
 }
 
 /// 창들을 어느 때의 모습으로, 얼마나 옅게 (끝나는 화면)
@@ -178,6 +200,8 @@ pub fn render(
 struct Desk {
     now: Instant,
     alpha: f32,
+    /// 아래로 밀린 정도 (로그인·로그아웃)
+    offset: f32,
 }
 
 /// 창(+타이틀바) + Bottom/Background 레이어 + 바탕화면 (블러의 재료이기도 함)
@@ -197,6 +221,7 @@ fn below(
         let Some(geo) = state.space.element_geometry(window) else { continue };
         let mut look = appear::look(state, window, desk.now);
         look.alpha *= desk.alpha;
+        look.offset += desk.offset;
         if look.alpha <= 0.0 {
             continue;
         }
@@ -244,6 +269,7 @@ fn plate_shadow(programs: &Programs, p: &Palette, plate: &plate::Plate) -> Optio
         Shade::Float => p.shadow_float,
         Shade::Dock => p.shadow_dock.mix(p.shadow_float, plate.lift),
         Shade::Tip => p.shadow_tip,
+        Shade::None => return None,
     };
     let r = plate.rect;
     let style = shadow::Style::float(shadow, plate.radius, plate.alpha);

@@ -44,7 +44,10 @@ pub fn run(hello: Vec<Request>, mut event: impl FnMut(Event) -> bool + Send + 's
 }
 
 pub fn send(request: Request) {
-    write(&mut LINK.lock().unwrap(), &request.to_line());
+    let mut line = request.to_line();
+    write(&mut LINK.lock().unwrap(), &line);
+    // 비밀번호가 들어 있었을 수도 있다
+    seon_login::secret::wipe(unsafe { line.as_bytes_mut() });
 }
 
 /// 레이어의 모양이 바뀌었으면 알린다. 화면을 그리기 직전에 부르면 그 프레임과 함께 바뀐다

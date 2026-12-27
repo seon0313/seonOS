@@ -156,8 +156,8 @@ impl<M> Bar<M> {
             let r = place.icon(&state.frame, i);
             Rect::new(r.x - GAP / 2.0, r.y, r.width + GAP, r.height)
         });
-        let mut plates = vec![Plate { rect: rect(plate), radius, shade: Shade::Dock, lift: state.launcher.grown(Instant::now()) }];
-        plates.extend(self.tip(state, place).map(|(_, r)| Plate { rect: rect(r), radius: TIP_RADIUS, shade: Shade::Tip, lift: 0.0 }));
+        let mut plates = vec![Plate { rect: rect(plate), radius, shade: Shade::Dock, lift: state.launcher.grown(Instant::now()), alpha: 1.0 }];
+        plates.extend(self.tip(state, place).map(|(_, r)| Plate { rect: rect(r), radius: TIP_RADIUS, shade: Shade::Tip, lift: 0.0, alpha: 1.0 }));
         Shape { input: std::iter::once(bar).chain(icons).collect(), plates }
     }
 }

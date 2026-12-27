@@ -1,4 +1,4 @@
-use std::{collections::HashMap, ffi::OsString, sync::Arc};
+use std::{collections::HashMap, ffi::OsString, os::unix::process::CommandExt, sync::Arc};
 
 use smithay::{
     desktop::{PopupManager, Space, Window},
@@ -55,10 +55,14 @@ pub struct Seon {
     pub cursor: crate::cursor::Cursor,
     /// 런처가 열려 있나 (독이 그린다. 키보드와 바깥 클릭은 wm/ 이 맡는다)
     pub launcher: bool,
-    /// 끝나는 화면 (잠자기, 종료, 로그아웃)
+    /// 끝나는 화면 (잠자기, 종료)
     pub curtain: seon_ipc::Curtain,
+    /// 로그인 화면 ↔ 바탕화면
+    pub login: crate::login::Login,
     /// 메뉴 바깥을 눌러 닫은 클릭: 뗄 때도 앱에 전달하지 않는다
     pub swallow_release: bool,
+    /// 이 화면(가상 터미널)으로 옮겨 가 달라 (모니터에 바로 띄웠을 때 백엔드가 읽는다)
+    pub switch_terminal: Option<i32>,
     /// 마우스가 컴포지터 창 밖에 있나
     pub pointer_outside: bool,
     /// 연결된 GTK 앱들 (메뉴바 숨김 여부를 다시 알리기 위해)
@@ -87,7 +91,7 @@ pub struct Seon {
 }
 
 impl Seon {
-    pub fn new(event_loop: &mut EventLoop<'static, Self>, display: Display<Self>) -> Self {
+    pub fn new(event_loop: &mut EventLoop<'static, Self>, display: Display<Self>, login: crate::login::Login) -> Self {
         let dh = display.handle();
 
         let mut seat_state = SeatState::new();
@@ -120,8 +124,10 @@ impl Seon {
             cursor: Default::default(),
             launcher: false,
             curtain: Default::default(),
+            login,
             swallow_release: false,
             pointer_outside: false,
+            switch_terminal: None,
             gtk_shells: vec![],
             loop_handle: event_loop.handle(),
             minimized: vec![],
@@ -155,8 +161,23 @@ impl Seon {
 
     /// 이 컴포지터 안에서 프로그램 실행
     pub fn spawn(&self, cmd: &str) {
+        let children = self.login.children.clone();
+        // 끝난 것을 빼는 일이 넣는 일보다 앞서지 않게 잡고 있는다
+        let mut now = self.login.children.lock().unwrap();
+        now.extend(self.run(cmd, move |pid| {
+            children.lock().unwrap().remove(&pid);
+        }));
+    }
+
+    /// 로그아웃해도 끝내지 않을 것 (로그인 화면). 프로세스 번호. 끝나면 `ended` 를 부른다 (다른 스레드에서)
+    pub fn spawn_alone(&self, cmd: &str, ended: impl FnOnce(u32) + Send + 'static) -> Option<u32> {
+        self.run(cmd, ended)
+    }
+
+    /// 그 프로그램이 이끄는 프로세스 그룹의 번호를 돌려준다
+    fn run(&self, cmd: &str, ended: impl FnOnce(u32) + Send + 'static) -> Option<u32> {
         let mut parts = cmd.split_whitespace();
-        let Some(bin) = parts.next() else { return };
+        let bin = parts.next()?;
         // 같은 폴더의 seonOS 바이너리 우선 (cargo run 으로 실행해도 seon-panel 등을 찾도록)
         let local = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(bin))).filter(|p| p.exists());
         let bin = local.map_or(bin.into(), |p| p.into_os_string());
@@ -166,11 +187,16 @@ impl Seon {
         for name in ["GTK_IM_MODULE", "QT_IM_MODULE", "QT_IM_MODULES", "XMODIFIERS"] {
             command.env_remove(name);
         }
-        match command.spawn() {
-            // 종료된 자식 프로세스 회수 (좀비 방지)
-            Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
-            Err(e) => tracing::warn!("failed to spawn {cmd}: {e}"),
-        }
+        // 그것이 또 띄운 것까지 한꺼번에 끝낼 수 있게 프로세스 그룹을 따로
+        command.process_group(0);
+        let mut child = command.spawn().map_err(|e| tracing::warn!("failed to spawn {cmd}: {e}")).ok()?;
+        let pid = child.id();
+        // 종료된 자식 프로세스 회수 (좀비 방지)
+        std::thread::spawn(move || {
+            let _ = child.wait();
+            ended(pid);
+        });
+        Some(pid)
     }
 }
 

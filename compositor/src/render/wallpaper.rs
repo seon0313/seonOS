@@ -75,6 +75,11 @@ impl Wallpaper {
         moving
     }
 
+    /// 그림이 준비됐고, 겹쳐 바뀌는 중도 아니다
+    pub fn settled(&self, now: Instant) -> bool {
+        self.asked.is_some_and(|(key, _)| self.stack.0.last().is_some_and(|(k, a)| *k == key && a.is_done(now)))
+    }
+
     /// 앞 → 뒤 순서의 그림 조각
     pub fn elements(&self, renderer: &GlesRenderer, size: Size<i32, Logical>, now: Instant) -> Vec<TextureRenderElement<GlesTexture>> {
         let layers = self.stack.0.iter().rev().filter_map(|(key, alpha)| {

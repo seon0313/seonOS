@@ -31,6 +31,8 @@ pub enum Shade {
     Dock,
     /// 독 이름표
     Tip,
+    /// 그림자 없음 (로그인 화면의 비밀번호 칸)
+    None,
 }
 
 /// 재질 판 하나: 뒤 블러 + 그림자
@@ -41,6 +43,8 @@ pub struct Plate {
     pub shade: Shade,
     /// 그림자가 떠 있는 것(Float) 쪽으로 간 정도, 0..1 (독이 런처로 자라는 동안)
     pub lift: f32,
+    /// 투명도 (셸 UI 가 스스로 옅어질 때 블러와 그림자도 함께)
+    pub alpha: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -50,15 +54,15 @@ pub struct Shape {
     pub plates: Vec<Plate>,
 }
 
-/// `x,y,w,h;… <TAB> x,y,w,h,r,종류,뜬 정도;…`
+/// `x,y,w,h;… <TAB> x,y,w,h,r,종류,뜬 정도,투명도;…`
 impl fmt::Display for Shape {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         for r in &self.input {
             write!(f, "{},{},{},{};", r.x, r.y, r.w, r.h)?;
         }
         write!(f, "\t")?;
-        for Plate { rect: r, radius, shade, lift } in &self.plates {
-            write!(f, "{},{},{},{},{radius},{},{lift};", r.x, r.y, r.w, r.h, *shade as u8)?;
+        for Plate { rect: r, radius, shade, lift, alpha } in &self.plates {
+            write!(f, "{},{},{},{},{radius},{},{lift},{alpha};", r.x, r.y, r.w, r.h, *shade as u8)?;
         }
         Ok(())
     }
@@ -73,9 +77,9 @@ impl Shape {
             _ => None,
         });
         let plates = plates.split_terminator(';').map(|p| match numbers(p)?[..] {
-            [x, y, w, h, radius, shade, lift] => {
-                let shade = [Shade::Float, Shade::Dock, Shade::Tip].into_iter().find(|s| *s as u8 as f32 == shade)?;
-                Some(Plate { rect: Rect::new(x, y, w, h), radius, shade, lift })
+            [x, y, w, h, radius, shade, lift, alpha] => {
+                let shade = [Shade::Float, Shade::Dock, Shade::Tip, Shade::None].into_iter().find(|s| *s as u8 as f32 == shade)?;
+                Some(Plate { rect: Rect::new(x, y, w, h), radius, shade, lift, alpha })
             }
             _ => None,
         });

@@ -1,0 +1,18 @@
+[package]
+name = "seon-greeter"
+version = "0.1.0"
+edition = "2021"
+
+# 로그인 화면 (컴퓨터를 켠 뒤, 로그아웃한 뒤)
+[dependencies]
+iced = { version = "0.14", features = ["tokio", "advanced"] }
+iced_layershell = "0.19"
+chrono = "0.4"
+tokio = { version = "1", features = ["time"] }
+seon-anim = { path = "../anim" }
+seon-config = { path = "../config" }
+seon-icons = { path = "../icons" }
+seon-ipc = { path = "../ipc" }
+seon-login = { path = "../login" }
+seon-theme = { path = "../theme", features = ["iced"] }
+seon-ui = { path = "../ui" }

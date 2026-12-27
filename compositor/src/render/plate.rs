@@ -60,9 +60,9 @@ pub fn plates(state: &Seon, output: &Output, layer: &LayerSurface, look: Look) -
             radius: p.radius,
             shade: Some(p.shade),
             lift: p.lift,
-            alpha: look.alpha,
+            alpha: look.alpha * p.alpha,
         };
-        return shape.plates.iter().map(at).collect();
+        return shape.plates.iter().map(at).filter(|p| p.alpha > 0.0).collect();
     }
     let rect = Rect::new(x, y, geo.size.w as f32, geo.size.h as f32);
     whole(layer.namespace()).map(|(radius, shade)| Plate { rect, radius, shade, lift: 0.0, alpha: look.alpha }).into_iter().collect()

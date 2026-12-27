@@ -6,16 +6,10 @@ mod move_grab;
 pub use actions::is_maximized;
 pub use move_grab::MoveSurfaceGrab;
 
-use std::time::Duration;
-
-use seon_anim::preset;
 use seon_ipc::Curtain;
 use smithay::{
     desktop::{layer_map_for_output, LayerMap, LayerSurface, Window, WindowSurfaceType},
-    reexports::{
-        calloop::timer::{TimeoutAction, Timer},
-        wayland_server::protocol::wl_surface::WlSurface,
-    },
+    reexports::wayland_server::protocol::wl_surface::WlSurface,
     utils::{Logical, Point, Serial, SERIAL_COUNTER},
     wayland::shell::wlr_layer::Layer,
 };
@@ -111,9 +105,7 @@ impl Seon {
 
     /// 독 (열려 있으면 런처이기도 하다)
     pub fn dock(&self) -> Option<LayerSurface> {
-        let map = layer_map_for_output(self.space.outputs().next()?);
-        let dock = map.layers().find(|l| l.namespace() == "seon-dock").cloned();
-        dock
+        self.layer("seon-dock")
     }
 
     /// 화면 아래 끝에서 상단바까지: 런처가 자랄 수 있는 높이
@@ -144,25 +136,16 @@ impl Seon {
         ask
     }
 
-    /// 끝나는 화면으로 넘어가거나 되돌아온다. 로그아웃은 다 넘어가면 컴포지터가 끝난다
+    /// 끝나는 화면으로 넘어가거나 되돌아온다. 로그아웃은 로그인 화면으로 간다 (login.rs)
     pub fn set_curtain(&mut self, curtain: Curtain) {
-        // 끝나는 중에는 되돌리지 않는다
-        if self.curtain == curtain || self.curtain == Curtain::LogOut {
+        if self.curtain == curtain || !self.login.desktop {
             return;
+        }
+        if curtain == Curtain::LogOut {
+            return self.log_out();
         }
         self.curtain = curtain;
         self.set_launcher(false);
-        if curtain == Curtain::LogOut {
-            let wait = if self.settings.animations { preset::CURTAIN } else { Duration::ZERO };
-            let timer = Timer::from_duration(wait);
-            let stop = |_, _: &mut (), state: &mut Seon| {
-                state.loop_signal.stop();
-                TimeoutAction::Drop
-            };
-            if self.loop_handle.insert_source(timer, stop).is_err() {
-                self.loop_signal.stop();
-            }
-        }
         self.redraw();
     }
 
@@ -204,6 +187,9 @@ impl Seon {
 
     /// 맨 위 창에 포커스 (창이나 런처가 닫혔을 때). 창이 없으면 포커스 해제
     pub fn focus_top_window(&mut self) {
+        if self.focus_greeter() {
+            return;
+        }
         match self.space.elements().last().cloned() {
             Some(window) => self.focus_window(&window, SERIAL_COUNTER.next_serial()),
             None => self.clear_focus(),

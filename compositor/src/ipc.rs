@@ -1,7 +1,7 @@
 //! 셸 UI(패널, 독)와 주고받는 유닉스 소켓 서버. 형식은 seon-ipc 크레이트.
 //!
-//!   보내기: 포커스된 앱, 열려 있는 창 목록, 런처가 열리고 닫힘, 로그아웃할지 물어 달라
-//!   받기:   앱 메뉴를 패널이 띄우는지, 레이어 안 재질 판의 모양, 레이어 숨기기/다시 보이기, 런처 열기/닫기, 복사, 끝나는 화면
+//!   보내기: 포커스된 앱, 열려 있는 창 목록, 런처가 열리고 닫힘, 로그아웃할지 물어 달라, 로그인 화면이 할 일
+//!   받기:   앱 메뉴를 패널이 띄우는지, 레이어 안 재질 판의 모양, 레이어 숨기기/다시 보이기, 런처 열기/닫기, 복사, 끝나는 화면, 로그인
 
 use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
@@ -40,7 +40,7 @@ impl Ipc {
         self.clients.iter().any(|c| c.shows_menu)
     }
 
-    fn broadcast(&mut self, line: &str) {
+    pub fn broadcast(&mut self, line: &str) {
         self.clients.retain_mut(|c| c.stream.write_all(line.as_bytes()).is_ok());
     }
 }
@@ -58,7 +58,7 @@ pub fn init(event_loop: &mut EventLoop<'static, Seon>, wayland_display: &str) {
             while let Ok((mut stream, _)) = listener.accept() {
                 let _ = stream.set_nonblocking(true);
                 let Ok(reader) = stream.try_clone() else { continue };
-                let now = state.ipc.focus.to_line() + &seon_ipc::windows_line(&state.ipc.windows);
+                let now = state.ipc.focus.to_line() + &seon_ipc::windows_line(&state.ipc.windows) + &state.login.story();
                 if stream.write_all(now.as_bytes()).is_ok() {
                     let fd = stream.as_raw_fd();
                     state.ipc.clients.push(Client { stream, buffer: vec![], shows_menu: false });
@@ -96,10 +96,12 @@ impl Client {
             }
         };
         if let Some(end) = self.buffer.iter().rposition(|&b| b == b'\n') {
-            let lines: Vec<u8> = self.buffer.drain(..=end).collect();
+            let mut lines: Vec<u8> = self.buffer.drain(..=end).collect();
             let requests: Vec<Request> = String::from_utf8_lossy(&lines).lines().filter_map(Request::from_line).collect();
             self.shows_menu |= requests.contains(&Request::ShowsMenu);
             out.extend(requests);
+            // 비밀번호가 들어 있었을 수도 있다
+            seon_login::secret::wipe(&mut lines);
         }
         result
     }
@@ -123,21 +125,24 @@ impl Seon {
                 Request::Launcher(open) => self.set_launcher(open),
                 Request::Copy(text) => self.copy(text),
                 Request::Curtain(curtain) => self.set_curtain(curtain),
+                Request::MayLogOut(may) => self.may_log_out(may),
+                Request::LoginCheck(user, password) => self.login_check(user, password),
+                Request::LoginLeft => self.login_left(),
             }
         }
         if menu_shown != self.ipc.menu_shown() {
             self.update_gtk_capabilities();
             // 되돌려 줄 패널이 없어졌는데 검은 화면에 갇히지 않게
-            if !self.ipc.menu_shown() && self.curtain != Curtain::LogOut {
+            if !self.ipc.menu_shown() {
                 self.set_curtain(Curtain::None);
             }
         }
     }
 
-    /// 로그아웃할지 묻는 창을 띄운다 (패널). 물어 줄 패널이 없으면 바로 끝낸다
+    /// 로그아웃할지 묻는 창을 띄운다 (패널). 물어 줄 패널이 없으면 바로 로그아웃한다
     pub fn ask_log_out(&mut self) {
         if !self.ipc.menu_shown() {
-            self.set_curtain(Curtain::LogOut);
+            self.log_out();
             return;
         }
         self.set_launcher(false);

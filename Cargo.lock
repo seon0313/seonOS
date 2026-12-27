@@ -3635,11 +3635,13 @@ name = "seon-compositor"
 version = "0.1.0"
 dependencies = [
  "image",
+ "libc",
  "resvg",
  "seon-anim",
  "seon-config",
  "seon-icons",
  "seon-ipc",
+ "seon-login",
  "seon-theme",
  "smithay",
  "tracing",
@@ -3676,6 +3678,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "seon-greeter"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "iced",
+ "iced_layershell",
+ "seon-anim",
+ "seon-config",
+ "seon-icons",
+ "seon-ipc",
+ "seon-login",
+ "seon-theme",
+ "seon-ui",
+ "tokio",
+]
+
+[[package]]
 name = "seon-hangul"
 version = "0.1.0"
 
@@ -3697,6 +3716,9 @@ dependencies = [
 [[package]]
 name = "seon-ipc"
 version = "0.1.0"
+dependencies = [
+ "seon-login",
+]
 
 [[package]]
 name = "seon-login"

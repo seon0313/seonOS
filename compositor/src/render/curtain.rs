@@ -1,6 +1,6 @@
-//! 화면 전체를 덮는 것: 확인 창 뒤를 어둡게 하는 막과, 끝나는 화면 (잠자기, 재시동·종료, 로그아웃).
+//! 화면 전체를 덮는 것: 확인 창 뒤를 어둡게 하는 막과, 끝나는 화면 (잠자기, 재시동·종료).
 //!
-//! 끝나는 화면은 창과 셸이 먼저 사라지고 → 검은 화면(로그아웃은 바탕화면 그대로) → 로고 순서로 넘어간다.
+//! 끝나는 화면은 창과 셸이 먼저 사라지고 → 검은 화면 → 로고 순서로 넘어간다.
 //! 되돌리면(깨어남, 종료 실패) 지금 모습에서 거꾸로 이어진다.
 
 use std::time::{Duration, Instant};
@@ -76,7 +76,7 @@ impl Tracks {
             scrim: go(&mut self.scrim, asking, (VEIL, none), (preset::CLOSE, none)),
             desk: go(&mut self.desk, open, (preset::MOVE, preset::ms(160)), (preset::MOVE, none)),
             black: go(&mut self.black, matches!(curtain, Curtain::Sleep | Curtain::Off), (preset::SCENE, preset::ms(80)), (preset::SCENE, none)),
-            logo: go(&mut self.logo, matches!(curtain, Curtain::Off | Curtain::LogOut), (preset::MOVE, preset::ms(300)), (preset::MOVE, none)),
+            logo: go(&mut self.logo, curtain == Curtain::Off, (preset::MOVE, preset::ms(300)), (preset::MOVE, none)),
             moving,
         }
     }
@@ -87,8 +87,8 @@ pub struct Stage {
     tracks: Tracks,
     scrim: SolidColorBuffer,
     black: SolidColorBuffer,
-    /// (색, 한 변의 픽셀) 에 맞춰 그려 둔 로고
-    logo: Option<((u8, u8, u8, i32), MemoryRenderBuffer)>,
+    /// (한 변의 픽셀) 에 맞춰 그려 둔 로고
+    logo: Option<(i32, MemoryRenderBuffer)>,
 }
 
 impl Stage {
@@ -114,8 +114,6 @@ impl Stage {
         &mut self,
         renderer: &mut GlesRenderer,
         now: &Now,
-        curtain: Curtain,
-        palette: &Palette,
         size: Size<i32, Logical>,
         scale: Scale<f64>,
     ) -> Option<MemoryRenderBufferRenderElement<GlesRenderer>> {
@@ -123,21 +121,15 @@ impl Stage {
             return None;
         }
         let side = (LOGO as f64 * scale.x).round() as i32;
-        let c = if curtain == Curtain::LogOut { palette.on_surface } else { ON_BLACK };
-        // 되돌아가는 동안은 그려 둔 색 그대로
-        let key = match &self.logo {
-            Some((key, _)) if curtain == Curtain::None => *key,
-            _ => (c.0, c.1, c.2, side),
-        };
-        if self.logo.as_ref().is_none_or(|(k, _)| *k != key) {
-            let svg = seon_icons::ink(include_str!("../../../settings/assets/logo.svg"), (key.0, key.1, key.2));
-            self.logo = Some((key, decorations::raster(&svg, side as u32, side as u32)?));
+        if self.logo.as_ref().is_none_or(|(s, _)| *s != side) {
+            let svg = seon_icons::ink(include_str!("../../../settings/assets/logo.svg"), (ON_BLACK.0, ON_BLACK.1, ON_BLACK.2));
+            self.logo = Some((side, decorations::raster(&svg, side as u32, side as u32)?));
         }
         let x = ((size.w - LOGO) as f64 / 2.0 * scale.x).round();
         let y = (((size.h - LOGO) as f64 / 2.0 - LIFT) * scale.y).round();
         let buffer = &self.logo.as_ref()?.1;
         // 그림은 화면 픽셀 크기로 그려 두었다: 전체를 LOGO 크기에
-        let all = Rectangle::from_size((key.3 as f64, key.3 as f64).into());
+        let all = Rectangle::from_size((side as f64, side as f64).into());
         MemoryRenderBufferRenderElement::from_buffer(renderer, (x, y), buffer, Some(now.logo), Some(all), Some((LOGO, LOGO).into()), Kind::Unspecified).ok()
     }
 }
@@ -177,7 +169,7 @@ mod tests {
         assert_eq!(t.update(false, Curtain::None, true, at(2000)), first);
 
         // 애니메이션을 끄면 바로
-        let now = t.update(true, Curtain::LogOut, false, at(2000));
-        assert_eq!(now, Now { scrim: 1.0, desk: 0.0, black: 0.0, logo: 1.0, moving: false });
+        let now = t.update(true, Curtain::Off, false, at(2000));
+        assert_eq!(now, Now { scrim: 1.0, desk: 0.0, black: 1.0, logo: 1.0, moving: false });
     }
 }

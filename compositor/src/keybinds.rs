@@ -17,10 +17,16 @@ pub enum Action {
     LogOut,
     /// 묻지 않고 바로 끝낸다. 셸이 멈춰도 빠져나올 수 있게 컴포지터가 혼자 한다
     Quit,
+    /// Ctrl+Alt+F1~F12: 다른 화면(가상 터미널)으로. 모니터에 바로 띄웠을 때만
+    Terminal(i32),
 }
 
 /// Super(⌘/윈도우키) + 키 조합 → Action
 pub fn lookup(mods: &ModifiersState, sym: Keysym) -> Option<Action> {
+    // xkb 가 Ctrl+Alt+F키를 이 이름으로 바꿔 준다
+    if (Keysym::XF86_Switch_VT_1.raw()..=Keysym::XF86_Switch_VT_12.raw()).contains(&sym.raw()) {
+        return Some(Action::Terminal((sym.raw() - Keysym::XF86_Switch_VT_1.raw() + 1) as i32));
+    }
     if !mods.logo {
         return None;
     }
