@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["anim", "compositor", "config", "dock", "hangul", "icons", "ime", "ipc", "panel", "settings", "theme", "ui", "wallpapers"]
+members = ["anim", "apps", "compositor", "config", "dock", "hangul", "icons", "ime", "ipc", "panel", "settings", "theme", "ui", "wallpapers"]
 #
 # 참고: Cargo.lock 에서 winit-core 를 0.31.0-beta.2 로 고정해둠.
 # beta.4 는 iced_layershell 0.19.1 의 의존성(iced_exdevtools)과 호환되지 않아 빌드가 깨진다.

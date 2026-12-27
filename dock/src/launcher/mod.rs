@@ -4,16 +4,13 @@
 //!   view.rs      - 그리기
 //!   motion.rs    - 움직이는 값
 //!   search.rs    - 찾기 (두벌식, 첫소리, 한영 실수)   calc.rs - 계산
-//!   installed.rs - 설치된 앱   icons.rs - 아이콘   own.rs - seonOS 그림을 입힐 앱
+//!   설치된 앱과 아이콘은 apps/ (seon-apps)
 //!
 //! 열고 닫는 것은 컴포지터가 정한다 (seon-ipc `Launcher`): 단축키, 바깥 클릭, 키보드 포커스가 한곳에서 맞게.
 //! 자리는 모두 판의 아래 끝을 기준으로 한다. 판은 위로만 자라므로 독의 아이콘은 움직이지 않는다.
 
 mod calc;
-mod icons;
-pub mod installed;
 mod motion;
-mod own;
 mod search;
 mod view;
 
@@ -21,10 +18,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::keyboard::{key::Named, Key, Modifiers};
-use seon_theme::launcher::{CELL, COLUMNS, GRID_BOTTOM, MAX_ROWS, PADDING};
+use seon_apps::{installed, Item, Painter, Picture};
+use seon_theme::launcher::{CELL, COLUMNS, GRID_BOTTOM, ICON, MAX_ROWS, PADDING};
 
-use icons::Picture;
-use installed::Item;
 use motion::{ms, Track};
 use search::Hit;
 use view::View;
@@ -40,7 +36,10 @@ pub struct Catalog {
 impl Catalog {
     pub fn load(scale: f32) -> Self {
         let items = installed::read();
-        Self { pictures: icons::draw(&items, scale), items, scale }
+        let painter = Painter::new(&items);
+        let side = (ICON * scale).round() as u32;
+        let pictures = items.iter().map(|item| painter.item(item, side)).collect();
+        Self { pictures, items, scale }
     }
 }
 

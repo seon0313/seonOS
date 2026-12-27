@@ -3,7 +3,7 @@
 //! 같은 일을 하는 앱이 여럿이면 `ids` 의 앞에 있는 하나만 쓴다 (똑같은 아이콘이 둘 생기지 않게).
 //! 나머지 앱은 자기 아이콘을 회색 판에 올린다 (icons.rs).
 
-use crate::apps::{Icon, DARK_EDGE, LIGHT_EDGE};
+use crate::pinned::{Icon, DARK_EDGE, LIGHT_EDGE};
 
 pub struct Own {
     /// 데스크톱 파일 이름 (.desktop 앞)

@@ -1,0 +1,13 @@
+[package]
+name = "seon-apps"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+iced = { version = "0.14", default-features = false, features = ["advanced", "image"] }
+# 아이콘 SVG → 픽셀
+resvg = "0.45"
+# 앱이 설치되거나 지워지면 알기 위해
+inotify = { version = "0.11", default-features = false }
+seon-config = { path = "../config" }
+seon-theme = { path = "../theme", features = ["iced"] }

@@ -6,7 +6,7 @@
 
 use seon_theme::dock::{GAP, ICON, MAGNIFY, PADDING, REACH};
 
-use crate::apps::APPS;
+use seon_apps::APPS;
 
 pub const N: usize = APPS.len();
 /// 구분선이 차지하는 폭 (선은 1px)

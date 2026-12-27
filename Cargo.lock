@@ -3620,6 +3620,17 @@ name = "seon-anim"
 version = "0.1.0"
 
 [[package]]
+name = "seon-apps"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "inotify",
+ "resvg",
+ "seon-config",
+ "seon-theme",
+]
+
+[[package]]
 name = "seon-compositor"
 version = "0.1.0"
 dependencies = [
@@ -3654,9 +3665,9 @@ version = "0.1.0"
 dependencies = [
  "iced",
  "iced_layershell",
- "inotify",
  "resvg",
  "seon-anim",
+ "seon-apps",
  "seon-config",
  "seon-hangul",
  "seon-ipc",

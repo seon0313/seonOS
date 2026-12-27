@@ -1,11 +1,9 @@
-//! 런처의 아이콘. 어떤 앱이든 독과 같은 판 모양이 되게 한다.
+//! 아이콘. 어떤 앱이든 독과 같은 판 모양이 되게 한다.
 //!
 //!   1. 독에 있는 앱과 흔한 앱(own.rs) - seonOS 그림
 //!   2. 설정 화면 - 회색 판에 그 화면의 선 그림
 //!   3. 나머지 - 앱의 아이콘을 회색 판 위에 40/64 크기로
 //!   4. 아이콘이 없거나 읽을 수 없으면 - 회색 판에 이름의 첫 글자
-//!
-//! 크기는 하나(52)뿐이라 한 번만 그려 두고 쓴다.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -13,12 +11,11 @@ use std::sync::Arc;
 
 use iced::advanced::image::Handle;
 use resvg::{tiny_skia, usvg};
-use seon_theme::launcher::ICON;
 
-use super::installed::{data_dirs, Item};
-use super::own::OWN;
-use crate::apps::{Icon, APPS, DARK_EDGE};
-use crate::art;
+use crate::installed::{data_dirs, Item};
+use crate::own::OWN;
+use crate::pinned::{Icon, APPS, DARK_EDGE};
+use crate::tile;
 
 /// 앱 아이콘과 첫 글자를 올리는 판, 설정 화면의 판
 const PLAIN: &str = "#e6e7ec";
@@ -32,26 +29,43 @@ pub struct Picture {
     pub handle: Handle,
 }
 
-/// items 의 아이콘을 화면 배율에 맞춰 그린다
-pub fn draw(items: &[Item], scale: f32) -> Vec<Picture> {
-    let side = (ICON * scale).round() as u32;
-    let mut taken = HashSet::new();
-    let own: HashMap<&str, &Icon> = owners(items).into_iter().filter(|(id, _)| taken.insert(*id)).collect();
-    let themes = Themes::scan();
-    let mut options = usvg::Options::default();
-    options.fontdb_mut().load_font_data(seon_theme::font::FILES[2].to_vec());
-    items
-        .iter()
-        .map(|item| {
-            let svg = own.get(item.id.as_str()).map(|icon| art::svg(icon.base, icon.edge, icon.art, false));
-            let svg = svg.or_else(|| page(item.id.strip_prefix("settings:")?));
-            let picture = svg.and_then(|s| paint(&s, &options, side, 1));
-            picture
-                .or_else(|| paint(&on_tile(&themes.find(&item.icon)?)?, &options, side, 4))
-                .or_else(|| paint(&letter(&item.name), &options, side, 1))
-                .unwrap_or_else(|| picture_of(tiny_skia::Pixmap::new(side.max(1), side.max(1)).unwrap()))
-        })
-        .collect()
+/// 아이콘 그리기. 설치된 앱 전체를 보고 어느 앱이 seonOS 그림을 쓸지 먼저 정해 둔다
+pub struct Painter<'a> {
+    own: HashMap<&'a str, &'static Icon>,
+    themes: Themes,
+    options: usvg::Options<'static>,
+}
+
+impl<'a> Painter<'a> {
+    pub fn new(items: &'a [Item]) -> Self {
+        let mut taken = HashSet::new();
+        let own = owners(items).into_iter().filter(|(id, _)| taken.insert(*id)).collect();
+        let mut options = usvg::Options::default();
+        options.fontdb_mut().load_font_data(seon_theme::font::FILES[2].to_vec());
+        Self { own, themes: Themes::scan(), options }
+    }
+
+    /// 한 변이 side 픽셀인 아이콘
+    pub fn item(&self, item: &Item, side: u32) -> Picture {
+        if let Some(icon) = self.own.get(item.id.as_str()) {
+            return self.icon(icon, side);
+        }
+        let page = item.id.strip_prefix("settings:").and_then(page).and_then(|s| paint(&s, &self.options, side, 1));
+        page.or_else(|| paint(&on_tile(&self.themes.find(&item.icon)?)?, &self.options, side, 4)).unwrap_or_else(|| self.letter(&item.name, side))
+    }
+
+    pub fn icon(&self, icon: &Icon, side: u32) -> Picture {
+        paint(&tile::svg(icon.base, icon.edge, icon.art, false), &self.options, side, 1).unwrap_or_else(|| blank(side))
+    }
+
+    /// 아이콘이 없는 앱: 이름의 첫 글자
+    pub fn letter(&self, name: &str, side: u32) -> Picture {
+        paint(&letter(name), &self.options, side, 1).unwrap_or_else(|| blank(side))
+    }
+}
+
+fn blank(side: u32) -> Picture {
+    picture_of(tiny_skia::Pixmap::new(side.max(1), side.max(1)).unwrap())
 }
 
 /// seonOS 그림을 입힐 앱들. 종류마다 하나씩
@@ -85,19 +99,19 @@ fn page(id: &str) -> Option<String> {
     let line = format!(
         r##"<g transform="translate(13.4 13.4) scale(1.55)" fill="none" stroke="#3a3d46" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">{line}</g>"##
     );
-    Some(art::svg(PAGE, DARK_EDGE, &line, false))
+    Some(tile::svg(PAGE, DARK_EDGE, &line, false))
 }
 
 fn on_tile(file: &Path) -> Option<String> {
     let path = file.to_str()?.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
-    Some(art::svg(PLAIN, DARK_EDGE, &format!(r#"<image x="12" y="12" width="40" height="40" href="{path}"/>"#), false))
+    Some(tile::svg(PLAIN, DARK_EDGE, &format!(r#"<image x="12" y="12" width="40" height="40" href="{path}"/>"#), false))
 }
 
 fn letter(name: &str) -> String {
     let c = name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().next().unwrap();
     let family = seon_theme::font::FAMILY;
     let text = format!(r##"<text x="32" y="42.5" text-anchor="middle" font-family="{family}" font-size="30" font-weight="600" fill="#4d4f5a">{c}</text>"##);
-    art::svg(PLAIN, DARK_EDGE, &text, false)
+    tile::svg(PLAIN, DARK_EDGE, &text, false)
 }
 
 /// `fine` 배로 크게 그린 뒤 줄인다 (큰 PNG 를 바로 줄이면 거칠어진다). 그림을 못 읽으면 None
@@ -135,7 +149,7 @@ fn has_image(group: &usvg::Group) -> bool {
 }
 
 fn picture_of(map: tiny_skia::Pixmap) -> Picture {
-    let (side, rgba) = (map.width(), art::straight(&map));
+    let (side, rgba) = (map.width(), tile::straight(&map));
     Picture { side, handle: Handle::from_rgba(side, side, rgba.clone()), rgba: rgba.into() }
 }
 
@@ -217,7 +231,7 @@ mod tests {
     fn every_own_icon_draws() {
         let options = usvg::Options::default();
         for o in OWN {
-            assert!(paint(&art::svg(o.icon.base, o.icon.edge, o.icon.art, false), &options, 52, 1).is_some(), "{}", o.ids[0]);
+            assert!(paint(&tile::svg(o.icon.base, o.icon.edge, o.icon.art, false), &options, 52, 1).is_some(), "{}", o.ids[0]);
         }
         for p in ["appearance", "windows", "display", "about"] {
             assert!(paint(&page(p).unwrap(), &options, 52, 1).is_some());

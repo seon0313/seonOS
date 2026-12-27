@@ -19,7 +19,7 @@ use seon_theme::dock::{GAP, HEIGHT, MARGIN, PADDING, RADIUS};
 use seon_ui::motion::{self, Tween};
 use seon_ui::{alpha, color};
 
-use crate::apps::{APPS, LAUNCHER};
+use seon_apps::{pinned::LAUNCHER, APPS};
 use crate::art::Art;
 use crate::geometry::{nearest, Frame, N};
 use crate::launcher::{Act, Catalog, Launcher};

@@ -14,6 +14,18 @@ pub trait Named {
     fn uses(&self) -> u32;
 }
 
+impl Named for seon_apps::Item {
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn words(&self) -> &[String] {
+        &self.words
+    }
+    fn uses(&self) -> u32 {
+        self.uses
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub item: usize,

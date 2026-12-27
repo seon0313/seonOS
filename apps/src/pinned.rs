@@ -25,7 +25,7 @@ pub struct Icon {
 pub const DARK_EDGE: &str = "rgba(0,0,0,0.12)";
 pub const LIGHT_EDGE: &str = "rgba(255,255,255,0.14)";
 
-/// 누르면 독이 위로 자라며 런처가 열린다 (launcher/)
+/// 누르면 독이 위로 자라며 런처가 열린다 (dock/src/launcher/)
 pub const LAUNCHER: usize = 0;
 pub const SETTINGS: usize = APPS.len() - 1;
 

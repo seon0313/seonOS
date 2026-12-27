@@ -8,9 +8,9 @@ use std::process::Command;
 
 use seon_config::program;
 
-use crate::apps::{APPS, SETTINGS};
+use crate::pinned::{APPS, SETTINGS};
 
-/// 런처에 나오는 것 하나
+/// 앱이나 설정 화면 하나
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     /// 데스크톱 파일 이름 (org.gnome.Maps), 설정 화면이면 `settings:display`
@@ -24,18 +24,6 @@ pub struct Item {
     /// 설정 화면: 찾을 때만 나온다
     pub page: bool,
     pub uses: u32,
-}
-
-impl super::search::Named for Item {
-    fn name(&self) -> &str {
-        &self.name
-    }
-    fn words(&self) -> &[String] {
-        &self.words
-    }
-    fn uses(&self) -> u32 {
-        self.uses
-    }
 }
 
 /// `$XDG_DATA_HOME`, `$XDG_DATA_DIRS` 와 Flatpak

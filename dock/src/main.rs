@@ -1,6 +1,5 @@
-//! 하단 독: apps.rs 의 앱을 아이콘으로 나열, 클릭하면 실행. 열려 있는 앱 아래엔 점.
+//! 하단 독: 고정된 앱(seon-apps)을 아이콘으로 나열, 클릭하면 실행. 열려 있는 앱 아래엔 점.
 //!
-//!   apps.rs     - 앱 목록과 아이콘 그림   ← 앱 추가는 여기
 //!   geometry.rs - 치수, 커서를 따라 커지는 계산
 //!   art.rs      - 아이콘 SVG → 픽셀
 //!   bar.rs      - 위젯 (그리기, 마우스, 움직임)
@@ -8,15 +7,14 @@
 //!
 //! 표면은 커진 아이콘과 이름표가 들어가게 넉넉하고, 실제 판 모양은 매 프레임 컴포지터에 알린다 (seon-ipc `Shape`).
 
-mod apps;
 mod art;
 mod bar;
 mod geometry;
 mod launcher;
 
-use apps::APPS;
 use bar::Bar;
-use launcher::{installed, Catalog};
+use launcher::Catalog;
+use seon_apps::{installed, APPS};
 use std::sync::Arc;
 use iced::futures::channel::mpsc;
 use iced::{Color, Element, Subscription, Task, Theme};

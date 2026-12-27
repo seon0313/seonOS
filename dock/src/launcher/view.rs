@@ -14,8 +14,8 @@ use seon_theme::launcher::*;
 use seon_theme::{Palette, Rgba};
 use seon_ui::{alpha, color, motion::enabled};
 
-use super::{icons::Picture, ms, Center, Launcher};
-use crate::art::straight;
+use super::{ms, Center, Launcher};
+use seon_apps::{tile::straight, Picture};
 use crate::bar::{Place, Renderer};
 
 type Paragraph = <Renderer as text::Renderer>::Paragraph;
