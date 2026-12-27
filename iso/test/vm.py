@@ -176,10 +176,10 @@ def install(vm, how, limit=2400):
     disk = next(d for d in json.loads(vm.run("seon-install disks").strip().splitlines()[-1]) if d["path"] == "/dev/vda")
     say("디스크:", {k: disk[k] for k in ("name", "size", "systems", "free", "refused")})
     settings = "blur = true\nanimations = true\nscale = 1\nbuttons = right\nmode = light\nwallpaper = leaves\ninput_method = seon-ime\n"
-    plan = dict(disk=disk["path"], id=disk["id"], how=how, name="홍길동", user=USER, password=PASSWORD, host="seon-test", settings=settings)
+    plan = dict(disk=disk["path"], id=disk["id"], how=how, name="홍길동", user=USER, password=PASSWORD, host="seon-test", timezone="Asia/Seoul", settings=settings)
     vm.put("/tmp/plan", json.dumps(plan, ensure_ascii=False) + "\n")
     began = time.time()
-    vm.run("(seon-install run < /tmp/plan > /tmp/news 2>&1; echo $? > /tmp/code) &")
+    vm.run("{ (seon-install run < /tmp/plan > /tmp/news 2>&1; echo $? > /tmp/code) & }")
     last = ""
     while time.time() - began < limit:
         time.sleep(5)
@@ -251,7 +251,7 @@ def main():
     p.add_argument("--case", choices=["empty", "beside", "fail", "look"], default="empty")
     p.add_argument("--firmware", choices=["uefi", "bios"], default="uefi")
     p.add_argument("--display", choices=["virtio", "std"], default="virtio")
-    p.add_argument("--usb", action="store_true")
+    p.add_argument("--usb", action="store_true", help="CD 대신 USB 저장 장치로")
     p.add_argument("--work", default="/tmp/seonos-vm")
     a = p.parse_args()
     arch = "aarch64" if "aarch64" in os.path.basename(a.iso) else "x86_64"

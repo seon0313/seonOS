@@ -194,6 +194,10 @@ pub fn init(state: &mut Seon, news: Channel<News>) {
 impl Seon {
     /// 처음 켜졌을 때: 로그인 화면이나 셸을 띄운다
     pub fn start(&mut self) {
+        if matches!(self.login.place, Place::Session(_)) {
+            // D-Bus 나 systemd 가 대신 띄우는 앱(파일 관리자, 포털)도 이 화면을 찾게. 창 모드에서는 바깥 데스크톱의 것을 건드리지 않는다
+            self.spawn("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE");
+        }
         match self.login.place {
             Place::Window | Place::Session(_) if self.login.setup.is_some() => self.start_setup(),
             Place::Window if self.login.desktop => self.spawn_shell(),
